@@ -39,6 +39,8 @@ function mountInspector(
       marginPercent: 8,
       heartWidthPercent: 100,
       heartHeightPercent: 100,
+      heartTipRoundness: 60,
+      heartNotchRoundness: 60,
       polygonSides: 3,
       polygonRotation: 0,
       sourceHasTransparency: false,
@@ -103,13 +105,17 @@ describe('ImageEditInspector', () => {
     })
     const sliders = wrapper.get('.heart-size-panel').findAll('input[type="range"]')
 
-    expect(sliders).toHaveLength(2)
+    expect(sliders).toHaveLength(4)
     await sliders[0]!.setValue('65')
     await sliders[1]!.setValue('72')
+    await sliders[2]!.setValue('70')
+    await sliders[3]!.setValue('40')
 
     expect(wrapper.emitted('update:heartWidthPercent')?.[0]).toEqual([65])
     expect(wrapper.emitted('update:heartHeightPercent')?.[0]).toEqual([72])
-    expect(wrapper.emitted('commit')).toHaveLength(2)
+    expect(wrapper.emitted('update:heartTipRoundness')?.[0]).toEqual([70])
+    expect(wrapper.emitted('update:heartNotchRoundness')?.[0]).toEqual([40])
+    expect(wrapper.emitted('commit')).toHaveLength(4)
   })
 
   it('多边形聚合区默认折叠并支持三到八边选择', async () => {

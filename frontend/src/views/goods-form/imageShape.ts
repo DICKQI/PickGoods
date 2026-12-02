@@ -1,5 +1,18 @@
 export const MIN_HEART_DIMENSION_PERCENT = 30
 export const MAX_HEART_DIMENSION_PERCENT = 100
+export const MIN_HEART_ROUNDNESS = 0
+export const MAX_HEART_ROUNDNESS = 100
+/**
+ * 默认圆角。底部尖角与凹口分开控制：两者相邻边长度相差近 3 倍，
+ * 共用一个滑块会出现「凹口早就圆到顶、底部几乎没变化」的情况。
+ */
+export const DEFAULT_HEART_TIP_ROUNDNESS = 60
+export const DEFAULT_HEART_NOTCH_ROUNDNESS = 60
+/**
+ * 圆角按「自己那两条边的长度」等比裁剪：100% 时单边最多裁掉 45%。
+ * 两个滑杆都能用满行程，不会提前饱和。
+ */
+const HEART_MAX_TRIM_FRACTION = 0.45
 export const MIN_POLYGON_SIDES = 3
 export const MAX_POLYGON_SIDES = 8
 export const POLYGON_ROTATION_SNAP_THRESHOLD = 3
@@ -37,6 +50,20 @@ interface HeartPathCurve {
 export interface HeartPathDefinition {
   start: HeartPathPoint
   curves: HeartPathCurve[]
+}
+
+export type HeartPathCommand =
+  | { kind: 'cubic'; control1: ShapePoint; control2: ShapePoint; end: ShapePoint }
+  | { kind: 'quadratic'; control: ShapePoint; end: ShapePoint }
+
+export interface HeartPathGeometry {
+  start: ShapePoint
+  commands: HeartPathCommand[]
+}
+
+export interface HeartRoundnessOptions {
+  tipRoundness?: number
+  notchRoundness?: number
 }
 
 const HEART_PATH: HeartPathDefinition = {
@@ -78,6 +105,11 @@ const HEART_PATH: HeartPathDefinition = {
 const clampHeartPercent = (value: number) => {
   const safeValue = Number.isFinite(value) ? value : MAX_HEART_DIMENSION_PERCENT
   return Math.max(MIN_HEART_DIMENSION_PERCENT, Math.min(MAX_HEART_DIMENSION_PERCENT, safeValue))
+}
+
+export const normalizeHeartRoundness = (value: number, fallback: number) => {
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(MIN_HEART_ROUNDNESS, Math.min(MAX_HEART_ROUNDNESS, value))
 }
 
 const formatPathNumber = (value: number) => Number(value.toFixed(6)).toString()
@@ -281,6 +313,220 @@ export const tracePolygonPath = (
   context.closePath()
 }
 
+interface HeartCubicSegment {
+  points: [ShapePoint, ShapePoint, ShapePoint, ShapePoint]
+}
+
+const getHeartCubicSegments = (): HeartCubicSegment[] => {
+  const segments: HeartCubicSegment[] = []
+  let previous: ShapePoint = { ...HEART_PATH.start }
+
+  for (const curve of HEART_PATH.curves) {
+    segments.push({
+      points: [
+        { ...previous },
+        { ...curve.control1 },
+        { ...curve.control2 },
+        { ...curve.end },
+      ],
+    })
+    previous = curve.end
+  }
+
+  return segments
+}
+
+const lerpPoint = (from: ShapePoint, to: ShapePoint, t: number): ShapePoint => ({
+  x: from.x + (to.x - from.x) * t,
+  y: from.y + (to.y - from.y) * t,
+})
+
+const evaluateCubic = (segment: HeartCubicSegment, t: number): ShapePoint => {
+  const [p0, p1, p2, p3] = segment.points
+  const first = lerpPoint(p0, p1, t)
+  const second = lerpPoint(p1, p2, t)
+  const third = lerpPoint(p2, p3, t)
+  return lerpPoint(lerpPoint(first, second, t), lerpPoint(second, third, t), t)
+}
+
+const splitCubic = (segment: HeartCubicSegment, t: number) => {
+  const [p0, p1, p2, p3] = segment.points
+  const p01 = lerpPoint(p0, p1, t)
+  const p12 = lerpPoint(p1, p2, t)
+  const p23 = lerpPoint(p2, p3, t)
+  const p012 = lerpPoint(p01, p12, t)
+  const p123 = lerpPoint(p12, p23, t)
+  const middle = lerpPoint(p012, p123, t)
+  const left: HeartCubicSegment = { points: [p0, p01, p012, middle] }
+  const right: HeartCubicSegment = { points: [middle, p123, p23, p3] }
+
+  return { left, right }
+}
+
+const getCubicArcLength = (segment: HeartCubicSegment, t: number) => {
+  const steps = 64
+  let total = 0
+  let previous = evaluateCubic(segment, 0)
+
+  for (let index = 1; index <= steps; index += 1) {
+    const current = evaluateCubic(segment, (t * index) / steps)
+    total += Math.hypot(current.x - previous.x, current.y - previous.y)
+    previous = current
+  }
+
+  return total
+}
+
+const getParamAtArcLength = (segment: HeartCubicSegment, distance: number) => {
+  if (!(distance > 0)) return 0
+
+  const total = getCubicArcLength(segment, 1)
+  if (distance >= total) return 1
+
+  let low = 0
+  let high = 1
+  for (let index = 0; index < 50; index += 1) {
+    const middle = (low + high) / 2
+    if (getCubicArcLength(segment, middle) < distance) {
+      low = middle
+    } else {
+      high = middle
+    }
+  }
+
+  return (low + high) / 2
+}
+
+
+/**
+ * 心形路径几何。
+ *
+ * 底部尖角与凹口各自按「自己相邻两条边的弧长」等比裁剪：0 = 原尖角心形，
+ * 大于 0 时只裁掉尖角附近的子段，其余曲线逐点不变，两个切点之间用二次贝塞尔
+ * （控制点 = 原尖点）接上并保持切线连续。
+ *
+ * 圆角在单位空间计算，宽高百分比不同时圆角在设备空间会略呈椭圆（已知且可接受）。
+ */
+export const getHeartPathGeometry = (
+  options: HeartRoundnessOptions = {},
+): HeartPathGeometry => {
+  const segments = getHeartCubicSegments()
+  const [
+    tipOutgoingSegment,
+    secondSegment,
+    notchIncomingSegment,
+    notchOutgoingSegment,
+    fifthSegment,
+    tipIncomingSegment,
+  ] = segments
+  const classicStart: ShapePoint = { ...HEART_PATH.start }
+
+  if (
+    !tipOutgoingSegment || !secondSegment || !notchIncomingSegment
+    || !notchOutgoingSegment || !fifthSegment || !tipIncomingSegment
+  ) {
+    return { start: classicStart, commands: [] }
+  }
+
+  const tipRoundness = normalizeHeartRoundness(
+    options.tipRoundness ?? DEFAULT_HEART_TIP_ROUNDNESS,
+    DEFAULT_HEART_TIP_ROUNDNESS,
+  )
+  const notchRoundness = normalizeHeartRoundness(
+    options.notchRoundness ?? DEFAULT_HEART_NOTCH_ROUNDNESS,
+    DEFAULT_HEART_NOTCH_ROUNDNESS,
+  )
+
+  if (tipRoundness <= MIN_HEART_ROUNDNESS && notchRoundness <= MIN_HEART_ROUNDNESS) {
+    return {
+      start: classicStart,
+      commands: segments.map((segment) => ({
+        kind: 'cubic' as const,
+        control1: { ...segment.points[1] },
+        control2: { ...segment.points[2] },
+        end: { ...segment.points[3] },
+      })),
+    }
+  }
+
+  // 每个角按自己两条边的较短者等比裁边，两个滑杆的行程都能用满，不会提前饱和。
+  const getTrimDistance = (
+    roundness: number,
+    incoming: HeartCubicSegment,
+    outgoing: HeartCubicSegment,
+  ) => {
+    if (roundness <= MIN_HEART_ROUNDNESS) return 0
+    const shortestEdge = Math.min(
+      getCubicArcLength(incoming, 1),
+      getCubicArcLength(outgoing, 1),
+    )
+    return (roundness / 100) * HEART_MAX_TRIM_FRACTION * shortestEdge
+  }
+
+  const tipDistance = getTrimDistance(tipRoundness, tipIncomingSegment, tipOutgoingSegment)
+  const notchDistance = getTrimDistance(
+    notchRoundness,
+    notchIncomingSegment,
+    notchOutgoingSegment,
+  )
+
+  // 裁剪距离都从顶点量起：起点就是顶点的段按 distance 裁，终点是顶点的段要按
+  // 「总弧长 - distance」裁 —— 否则会整条裁掉，心形左右就不对称了。
+  const trimFromStart = (segment: HeartCubicSegment, distance: number) => (
+    distance > 0
+      ? splitCubic(segment, getParamAtArcLength(segment, distance)).right
+      : segment
+  )
+  const trimFromEnd = (segment: HeartCubicSegment, distance: number) => (
+    distance > 0
+      ? splitCubic(
+        segment,
+        getParamAtArcLength(segment, getCubicArcLength(segment, 1) - distance),
+      ).left
+      : segment
+  )
+
+  const tipOutgoing = trimFromStart(tipOutgoingSegment, tipDistance)
+  const tipIncoming = trimFromEnd(tipIncomingSegment, tipDistance)
+  const notchIncoming = trimFromEnd(notchIncomingSegment, notchDistance)
+  const notchOutgoing = trimFromStart(notchOutgoingSegment, notchDistance)
+
+  const commands: HeartPathCommand[] = []
+  const pushCubic = (segment: HeartCubicSegment) => {
+    commands.push({
+      kind: 'cubic',
+      control1: { ...segment.points[1] },
+      control2: { ...segment.points[2] },
+      end: { ...segment.points[3] },
+    })
+  }
+
+  pushCubic(tipOutgoing)
+  pushCubic(secondSegment)
+  pushCubic(notchIncoming)
+  if (notchDistance > 0) {
+    commands.push({
+      kind: 'quadratic',
+      control: { ...notchIncomingSegment.points[3] },
+      end: { ...notchOutgoing.points[0] },
+    })
+  }
+  pushCubic(notchOutgoing)
+  pushCubic(fifthSegment)
+  pushCubic(tipIncoming)
+  if (tipDistance > 0) {
+    commands.push({
+      kind: 'quadratic',
+      control: { ...tipOutgoingSegment.points[0] },
+      end: { ...tipOutgoing.points[0] },
+    })
+  }
+
+  return {
+    start: tipDistance > 0 ? tipOutgoing.points[0] : classicStart,
+    commands,
+  }
+}
 export const getHeartPathDefinition = (): HeartPathDefinition => ({
   start: { ...HEART_PATH.start },
   curves: HEART_PATH.curves.map((curve) => ({
@@ -293,17 +539,29 @@ export const getHeartPathDefinition = (): HeartPathDefinition => ({
 export const getHeartSvgPath = (
   widthPercent = MAX_HEART_DIMENSION_PERCENT,
   heightPercent = MAX_HEART_DIMENSION_PERCENT,
+  options: HeartRoundnessOptions = {},
 ): string => {
   const bounds = getHeartBounds(1, 1, widthPercent, heightPercent)
-  const start = mapPoint(HEART_PATH.start, bounds)
+  const geometry = getHeartPathGeometry(options)
+  const start = mapPoint(geometry.start, bounds)
   const commands = [
     `M ${formatPathNumber(start.x)} ${formatPathNumber(start.y)}`,
   ]
 
-  for (const curve of HEART_PATH.curves) {
-    const control1 = mapPoint(curve.control1, bounds)
-    const control2 = mapPoint(curve.control2, bounds)
-    const end = mapPoint(curve.end, bounds)
+  for (const command of geometry.commands) {
+    if (command.kind === 'quadratic') {
+      const control = mapPoint(command.control, bounds)
+      const end = mapPoint(command.end, bounds)
+      commands.push(
+        `Q ${formatPathNumber(control.x)} ${formatPathNumber(control.y)} `
+        + `${formatPathNumber(end.x)} ${formatPathNumber(end.y)}`,
+      )
+      continue
+    }
+
+    const control1 = mapPoint(command.control1, bounds)
+    const control2 = mapPoint(command.control2, bounds)
+    const end = mapPoint(command.end, bounds)
     commands.push(
       `C ${formatPathNumber(control1.x)} ${formatPathNumber(control1.y)} `
       + `${formatPathNumber(control2.x)} ${formatPathNumber(control2.y)} `
@@ -318,15 +576,24 @@ export const getHeartSvgPath = (
 export const traceHeartPath = (
   context: CanvasRenderingContext2D,
   bounds: ShapeBounds,
+  options: HeartRoundnessOptions = {},
 ) => {
-  const start = mapPoint(HEART_PATH.start, bounds)
+  const geometry = getHeartPathGeometry(options)
+  const start = mapPoint(geometry.start, bounds)
   context.beginPath()
   context.moveTo(start.x, start.y)
 
-  for (const curve of HEART_PATH.curves) {
-    const control1 = mapPoint(curve.control1, bounds)
-    const control2 = mapPoint(curve.control2, bounds)
-    const end = mapPoint(curve.end, bounds)
+  for (const command of geometry.commands) {
+    if (command.kind === 'quadratic') {
+      const control = mapPoint(command.control, bounds)
+      const end = mapPoint(command.end, bounds)
+      context.quadraticCurveTo(control.x, control.y, end.x, end.y)
+      continue
+    }
+
+    const control1 = mapPoint(command.control1, bounds)
+    const control2 = mapPoint(command.control2, bounds)
+    const end = mapPoint(command.end, bounds)
     context.bezierCurveTo(
       control1.x,
       control1.y,

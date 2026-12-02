@@ -137,7 +137,6 @@
 
       <div v-if="selectedAspectRatio === HEART_VALUE" class="edit-panel__section heart-size-panel">
         <span class="edit-panel__label">心形尺寸</span>
-        <p class="field-hint">调整心形在正方形透明画布中的占比。</p>
         <SliderControl
           label="宽度"
           :model-value="heartWidthPercent"
@@ -154,6 +153,24 @@
           :max="100"
           suffix="%"
           @update:model-value="emit('update:heartHeightPercent', $event)"
+          @change="emit('commit')"
+        />
+        <SliderControl
+          label="底部圆角"
+          :model-value="heartTipRoundness"
+          :min="0"
+          :max="100"
+          suffix="%"
+          @update:model-value="emit('update:heartTipRoundness', $event)"
+          @change="emit('commit')"
+        />
+        <SliderControl
+          label="凹口圆角"
+          :model-value="heartNotchRoundness"
+          :min="0"
+          :max="100"
+          suffix="%"
+          @update:model-value="emit('update:heartNotchRoundness', $event)"
           @change="emit('commit')"
         />
       </div>
@@ -433,6 +450,8 @@ const props = defineProps<{
   marginPercent: number
   heartWidthPercent: number
   heartHeightPercent: number
+  heartTipRoundness: number
+  heartNotchRoundness: number
   polygonSides: number
   polygonRotation: number
   sourceHasTransparency: boolean
@@ -448,6 +467,8 @@ const emit = defineEmits<{
   'update:marginPercent': [value: number]
   'update:heartWidthPercent': [value: number]
   'update:heartHeightPercent': [value: number]
+  'update:heartTipRoundness': [value: number]
+  'update:heartNotchRoundness': [value: number]
   'select-polygon': [sides: number]
   'update:polygonRotation': [value: number]
   'update-filter': [patch: Partial<CropFilterState>]

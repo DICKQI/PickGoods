@@ -18,6 +18,8 @@ export interface EllipseMaskOptions {
 export interface HeartMaskOptions {
   widthPercent?: number
   heightPercent?: number
+  tipRoundness?: number
+  notchRoundness?: number
 }
 
 export interface PolygonMaskOptions {
@@ -196,7 +198,10 @@ export const applyHeartMaskToBlob = async (input: Blob, options: HeartMaskOption
     options.widthPercent,
     options.heightPercent,
   )
-  traceHeartPath(ctx, bounds)
+  traceHeartPath(ctx, bounds, {
+    tipRoundness: options.tipRoundness,
+    notchRoundness: options.notchRoundness,
+  })
   ctx.clip()
   ctx.drawImage(bitmapOrImg as any, 0, 0, width, height)
 

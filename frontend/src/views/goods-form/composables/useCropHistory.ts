@@ -9,6 +9,10 @@ import {
   type CropFilterState,
   type CropNumericState,
 } from '@/views/goods-form/cropHistory'
+import {
+  DEFAULT_HEART_NOTCH_ROUNDNESS,
+  DEFAULT_HEART_TIP_ROUNDNESS,
+} from '@/views/goods-form/imageShape'
 
 export interface CropHistoryContext {
   cropDialogVisible: Ref<boolean>
@@ -20,6 +24,8 @@ export interface CropHistoryContext {
   marginPercent: Ref<number>
   heartWidthPercent: Ref<number>
   heartHeightPercent: Ref<number>
+  heartTipRoundness: Ref<number>
+  heartNotchRoundness: Ref<number>
   polygonSides: Ref<number>
   polygonRotation: Ref<number>
   getCropperNumericState: (method: 'getData' | 'getCropBoxData' | 'getCanvasData') => CropNumericState | null
@@ -51,6 +57,8 @@ export function useCropHistory(ctx: CropHistoryContext) {
     marginPercent: ctx.marginPercent.value,
     heartWidthPercent: ctx.heartWidthPercent.value,
     heartHeightPercent: ctx.heartHeightPercent.value,
+    heartTipRoundness: ctx.heartTipRoundness.value,
+    heartNotchRoundness: ctx.heartNotchRoundness.value,
     polygonSides: ctx.polygonSides.value,
     polygonRotation: ctx.polygonRotation.value,
     cropData: cloneNumericState(ctx.getCropperNumericState('getData')),
@@ -129,6 +137,8 @@ export function useCropHistory(ctx: CropHistoryContext) {
     ctx.marginPercent.value = snapshot.marginPercent
     ctx.heartWidthPercent.value = snapshot.heartWidthPercent ?? 100
     ctx.heartHeightPercent.value = snapshot.heartHeightPercent ?? 100
+    ctx.heartTipRoundness.value = snapshot.heartTipRoundness ?? DEFAULT_HEART_TIP_ROUNDNESS
+    ctx.heartNotchRoundness.value = snapshot.heartNotchRoundness ?? DEFAULT_HEART_NOTCH_ROUNDNESS
     ctx.polygonSides.value = snapshot.polygonSides ?? 3
     ctx.polygonRotation.value = snapshot.polygonRotation ?? 0
 

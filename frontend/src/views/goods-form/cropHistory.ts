@@ -1,4 +1,7 @@
 import {
+  DEFAULT_HEART_NOTCH_ROUNDNESS,
+  DEFAULT_HEART_TIP_ROUNDNESS,
+  normalizeHeartRoundness,
   normalizePolygonRotation,
   normalizePolygonSides,
 } from './imageShape'
@@ -80,6 +83,8 @@ export interface CropEditSnapshot {
   marginPercent: number
   heartWidthPercent: number
   heartHeightPercent: number
+  heartTipRoundness: number
+  heartNotchRoundness: number
   polygonSides: number
   polygonRotation: number
   cropData: CropNumericState | null
@@ -123,6 +128,8 @@ export const cloneCropSnapshot = (snapshot: CropEditSnapshot): CropEditSnapshot 
     marginPercent: snapshot.marginPercent,
     heartWidthPercent: snapshot.heartWidthPercent ?? 100,
     heartHeightPercent: snapshot.heartHeightPercent ?? 100,
+    heartTipRoundness: snapshot.heartTipRoundness ?? DEFAULT_HEART_TIP_ROUNDNESS,
+    heartNotchRoundness: snapshot.heartNotchRoundness ?? DEFAULT_HEART_NOTCH_ROUNDNESS,
     polygonSides: snapshot.polygonSides ?? 3,
     polygonRotation: snapshot.polygonRotation ?? 0,
     cropData: snapshot.cropData ? { ...snapshot.cropData } : null,
@@ -147,6 +154,14 @@ export const normalizeCropSnapshot = (snapshot: CropEditSnapshot): CropEditSnaps
     marginPercent: roundNumber(snapshot.marginPercent),
     heartWidthPercent: roundNumber(snapshot.heartWidthPercent ?? 100),
     heartHeightPercent: roundNumber(snapshot.heartHeightPercent ?? 100),
+    heartTipRoundness: roundNumber(normalizeHeartRoundness(
+      snapshot.heartTipRoundness ?? DEFAULT_HEART_TIP_ROUNDNESS,
+      DEFAULT_HEART_TIP_ROUNDNESS,
+    )),
+    heartNotchRoundness: roundNumber(normalizeHeartRoundness(
+      snapshot.heartNotchRoundness ?? DEFAULT_HEART_NOTCH_ROUNDNESS,
+      DEFAULT_HEART_NOTCH_ROUNDNESS,
+    )),
     polygonSides: normalizePolygonSides(snapshot.polygonSides ?? 3),
     polygonRotation: roundNumber(normalizePolygonRotation(snapshot.polygonRotation ?? 0)),
     cropData: normalizeNumericState(snapshot.cropData),

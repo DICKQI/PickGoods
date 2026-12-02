@@ -34,6 +34,8 @@ const snapshot = (overrides: Partial<CropEditSnapshot> = {}): CropEditSnapshot =
   marginPercent: 8,
   heartWidthPercent: 100,
   heartHeightPercent: 100,
+  heartTipRoundness: 60,
+  heartNotchRoundness: 60,
   polygonSides: 3,
   polygonRotation: 0,
   cropData: { x: 1, y: 2, width: 100, height: 100 },

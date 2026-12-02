@@ -85,6 +85,8 @@ const InspectorStub = {
     'quick-rotate',
     'update:selectedAspectRatio',
     'update:heartWidthPercent',
+    'update:heartTipRoundness',
+    'update:heartNotchRoundness',
     'select-polygon',
     'update:polygonRotation',
     'update:enableRoundedRect',
@@ -96,6 +98,8 @@ const InspectorStub = {
       <button data-test="custom-ellipse" @click="$emit('update:selectedAspectRatio', 'custom-ellipse')">ellipse</button>
       <button data-test="heart" @click="$emit('update:selectedAspectRatio', 'heart')">heart</button>
       <button data-test="heart-width" @click="$emit('update:heartWidthPercent', 64)">width</button>
+      <button data-test="heart-tip-roundness" @click="$emit('update:heartTipRoundness', 70)">tip</button>
+      <button data-test="heart-notch-roundness" @click="$emit('update:heartNotchRoundness', 40)">notch</button>
       <button data-test="polygon" @click="$emit('select-polygon', 7)">polygon</button>
       <button data-test="polygon-rotation" @click="$emit('update:polygonRotation', 88)">rotation</button>
       <button data-test="polygon-rounded" @click="$emit('update:enableRoundedRect', true)">rounded</button>
@@ -226,6 +230,8 @@ describe('ImageCropper', () => {
     expect(wrapper.get('.cropper-wrapper').classes()).toContain('heart-crop')
 
     await wrapper.get('[data-test="heart-width"]').trigger('click')
+    await wrapper.get('[data-test="heart-tip-roundness"]').trigger('click')
+    await wrapper.get('[data-test="heart-notch-roundness"]').trigger('click')
     await wrapper.get('[data-test="confirm"]').trigger('click')
     await flushPromises()
 
@@ -236,6 +242,8 @@ describe('ImageCropper', () => {
     expect(snapshot?.selectedAspectRatio).toBe('heart')
     expect(snapshot?.heartWidthPercent).toBe(64)
     expect(snapshot?.heartHeightPercent).toBe(100)
+    expect(snapshot?.heartTipRoundness).toBe(70)
+    expect(snapshot?.heartNotchRoundness).toBe(40)
   })
 
   it('多边形使用自由外接框并导出最新边数和旋转', async () => {

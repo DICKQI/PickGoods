@@ -32,6 +32,8 @@ const makeSnapshot = (overrides: Partial<CropEditSnapshot> = {}): CropEditSnapsh
   marginPercent: 0,
   heartWidthPercent: 100,
   heartHeightPercent: 100,
+  heartTipRoundness: 60,
+  heartNotchRoundness: 60,
   polygonSides: 3,
   polygonRotation: 0,
   cropData: null,
@@ -97,6 +99,8 @@ describe('normalizeCropSnapshot', () => {
       marginPercent: 12.9999,
       heartWidthPercent: 73.3336,
       heartHeightPercent: 81.9999,
+      heartTipRoundness: 66.6666,
+      heartNotchRoundness: 33.3334,
       polygonSides: 7.6,
       polygonRotation: 89.7777,
       filterState: {
@@ -110,6 +114,8 @@ describe('normalizeCropSnapshot', () => {
     expect(normalized.marginPercent).toBe(13)
     expect(normalized.heartWidthPercent).toBe(73.334)
     expect(normalized.heartHeightPercent).toBe(82)
+    expect(normalized.heartTipRoundness).toBe(66.667)
+    expect(normalized.heartNotchRoundness).toBe(33.333)
     expect(normalized.polygonSides).toBe(8)
     expect(normalized.polygonRotation).toBe(89.778)
     expect(normalized.filterState.brightness).toBe(100.556)
@@ -120,6 +126,26 @@ describe('normalizeCropSnapshot', () => {
     const a = makeSnapshot({ heartWidthPercent: 80, heartHeightPercent: 90 })
     const b = makeSnapshot({ heartWidthPercent: 80, heartHeightPercent: 70 })
     expect(areCropSnapshotsEqual(a, b)).toBe(false)
+  })
+
+  it('旧快照缺少圆角字段时回退默认值', () => {
+    const legacy = makeSnapshot()
+    const raw = legacy as unknown as Record<string, unknown>
+    delete raw.heartTipRoundness
+    delete raw.heartNotchRoundness
+    const normalized = normalizeCropSnapshot(legacy)
+
+    expect(normalized.heartTipRoundness).toBe(60)
+    expect(normalized.heartNotchRoundness).toBe(60)
+  })
+
+  it('心形圆角参与快照比较', () => {
+    const a = makeSnapshot({ heartTipRoundness: 60 })
+    const b = makeSnapshot({ heartTipRoundness: 70 })
+    const c = makeSnapshot({ heartNotchRoundness: 30 })
+
+    expect(areCropSnapshotsEqual(a, b)).toBe(false)
+    expect(areCropSnapshotsEqual(a, c)).toBe(false)
   })
 
   it('旧快照缺少多边形字段时使用三边和 0 度', () => {

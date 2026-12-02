@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  createImageEditSnapshot,
   getCropOutputDimensions,
   resolveOutputMime,
   scaleDimensionsToMaxSide,
 } from '@/views/goods-form/imageRenderPipeline'
+import { createDefaultHslAdjustments } from '@/views/goods-form/cropHistory'
 
 describe('scaleDimensionsToMaxSide', () => {
   it('不会放大小尺寸图片', () => {
@@ -53,6 +55,36 @@ describe('getCropOutputDimensions', () => {
       { width: 900, height: 700 },
       1000,
     )).toEqual({ width: 1000, height: 667 })
+  })
+})
+
+describe('createImageEditSnapshot', () => {
+  it('透传心形底部与凹口圆角', () => {
+    const snapshot = createImageEditSnapshot({
+      selectedAspectRatio: 'heart',
+      filterState: {
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        hslAdjustments: createDefaultHslAdjustments(),
+        rotation: 0,
+        perspectiveHorizontal: 0,
+        perspectiveVertical: 0,
+      },
+      enableRoundedRect: false,
+      roundedRadius: 20,
+      enableMargin: false,
+      marginPercent: 8,
+      heartWidthPercent: 100,
+      heartHeightPercent: 100,
+      heartTipRoundness: 70,
+      heartNotchRoundness: 40,
+      polygonSides: 3,
+      polygonRotation: 0,
+    }, null, null, null)
+
+    expect(snapshot.heartTipRoundness).toBe(70)
+    expect(snapshot.heartNotchRoundness).toBe(40)
   })
 })
 

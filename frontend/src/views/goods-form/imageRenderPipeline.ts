@@ -146,6 +146,8 @@ export const processCroppedImage = async (
     const masked = await applyHeartMaskToBlob(workingFile, {
       widthPercent: snapshot.heartWidthPercent,
       heightPercent: snapshot.heartHeightPercent,
+      tipRoundness: snapshot.heartTipRoundness,
+      notchRoundness: snapshot.heartNotchRoundness,
     })
     workingFile = asFile(masked, 'image_edit_heart.png')
   } else if (snapshot.selectedAspectRatio === 'polygon') {
@@ -188,6 +190,8 @@ export const createImageEditSnapshot = (
     marginPercent: number
     heartWidthPercent: number
     heartHeightPercent: number
+    heartTipRoundness: number
+    heartNotchRoundness: number
     polygonSides: number
     polygonRotation: number
   },
@@ -203,6 +207,8 @@ export const createImageEditSnapshot = (
   marginPercent: state.marginPercent,
   heartWidthPercent: state.heartWidthPercent,
   heartHeightPercent: state.heartHeightPercent,
+  heartTipRoundness: state.heartTipRoundness,
+  heartNotchRoundness: state.heartNotchRoundness,
   polygonSides: state.polygonSides,
   polygonRotation: state.polygonRotation,
   cropData,

@@ -159,6 +159,8 @@
             :margin-percent="marginPercent"
             :heart-width-percent="heartWidthPercent"
             :heart-height-percent="heartHeightPercent"
+            :heart-tip-roundness="heartTipRoundness"
+            :heart-notch-roundness="heartNotchRoundness"
             :polygon-sides="polygonSides"
             :polygon-rotation="polygonRotation"
             :source-has-transparency="sourceHasTransparency"
@@ -171,6 +173,8 @@
             @update:margin-percent="marginPercent = $event"
             @update:heart-width-percent="updateHeartWidthPercent"
             @update:heart-height-percent="updateHeartHeightPercent"
+            @update:heart-tip-roundness="updateHeartTipRoundness"
+            @update:heart-notch-roundness="updateHeartNotchRoundness"
             @select-polygon="handlePolygonSidesChange"
             @update:polygon-rotation="updatePolygonRotation"
             @update-filter="updateFilter"
@@ -236,6 +240,8 @@ import {
   type ImageEditorTool,
 } from '@/views/goods-form/imageEditorConfig'
 import {
+  DEFAULT_HEART_NOTCH_ROUNDNESS,
+  DEFAULT_HEART_TIP_ROUNDNESS,
   getHeartSvgPath,
   getPolygonSvgPath,
   normalizePolygonSides,
@@ -295,6 +301,8 @@ const enableMargin = ref(false)
 const marginPercent = ref(8)
 const heartWidthPercent = ref(100)
 const heartHeightPercent = ref(100)
+const heartTipRoundness = ref(DEFAULT_HEART_TIP_ROUNDNESS)
+const heartNotchRoundness = ref(DEFAULT_HEART_NOTCH_ROUNDNESS)
 const polygonSides = ref(3)
 const polygonRotation = ref(0)
 const activeHslColor = ref<HslColorKey>('red')
@@ -310,7 +318,14 @@ const roundedMaskAvailable = computed(() => (
   showRoundedControls.value || selectedAspectRatio.value === POLYGON_VALUE
 ))
 const heartClipPath = computed(() => (
-  getHeartSvgPath(heartWidthPercent.value, heartHeightPercent.value)
+  getHeartSvgPath(
+    heartWidthPercent.value,
+    heartHeightPercent.value,
+    {
+      tipRoundness: heartTipRoundness.value,
+      notchRoundness: heartNotchRoundness.value,
+    },
+  )
 ))
 const polygonClipPath = computed(() => (
   getPolygonSvgPath(
@@ -333,6 +348,8 @@ const getCurrentSnapshot = (): CropEditSnapshot => ({
   marginPercent: marginPercent.value,
   heartWidthPercent: heartWidthPercent.value,
   heartHeightPercent: heartHeightPercent.value,
+  heartTipRoundness: heartTipRoundness.value,
+  heartNotchRoundness: heartNotchRoundness.value,
   polygonSides: polygonSides.value,
   polygonRotation: polygonRotation.value,
   cropData: getCurrentCropperNumericState('getData'),
@@ -350,6 +367,8 @@ const cropHistory = useCropHistory({
   marginPercent,
   heartWidthPercent,
   heartHeightPercent,
+  heartTipRoundness,
+  heartNotchRoundness,
   polygonSides,
   polygonRotation,
   getCropperNumericState: getCurrentCropperNumericState,
@@ -669,6 +688,20 @@ const updateHeartHeightPercent = (value: number) => {
   scheduleLivePreviewRefresh()
 }
 
+const updateHeartTipRoundness = (value: number) => {
+  if (!cropperReady.value) return
+  heartTipRoundness.value = value
+  markCropEditDirty()
+  scheduleLivePreviewRefresh()
+}
+
+const updateHeartNotchRoundness = (value: number) => {
+  if (!cropperReady.value) return
+  heartNotchRoundness.value = value
+  markCropEditDirty()
+  scheduleLivePreviewRefresh()
+}
+
 const handlePolygonSidesChange = (value: number) => {
   if (!cropperReady.value) return
   polygonSides.value = normalizePolygonSides(value)
@@ -786,6 +819,8 @@ const handleReset = async () => {
   marginPercent.value = 8
   heartWidthPercent.value = 100
   heartHeightPercent.value = 100
+  heartTipRoundness.value = DEFAULT_HEART_TIP_ROUNDNESS
+  heartNotchRoundness.value = DEFAULT_HEART_NOTCH_ROUNDNESS
   polygonSides.value = 3
   polygonRotation.value = 0
   activeHslColor.value = 'red'
