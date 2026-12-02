@@ -5,6 +5,7 @@ import os
 from uuid import uuid4
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.core.validators import get_available_image_extensions
 from rest_framework import serializers
 
 from ..cover_cache import CoverCacheError, absolute_cover_url, normalize_cover_input
@@ -179,3 +180,44 @@ class IsPersonalField(serializers.BooleanField):
 
     def to_representation(self, instance):
         return getattr(instance, "user_id", None) is not None
+
+_IMAGE_EXTENSION_BY_CONTENT_TYPE = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/bmp": ".bmp",
+    "image/tiff": ".tiff",
+}
+
+
+def _normalize_image_upload_extension(data):
+    """文件名缺少扩展名或扩展名不在 Pillow 白名单内时，按内容类型补一个。
+
+    浏览器用 canvas 生成的 File 常常没有扩展名（例如 filename="main_photo"），
+    Django 的 ImageField 会用 validate_image_file_extension 直接判为非法。
+    扩展名只用于通过文件名校验，图片本身是否合法仍由 Pillow 校验。
+    """
+    name = getattr(data, "name", "") or ""
+    allowed = set(get_available_image_extensions())
+    stem, ext = os.path.splitext(name)
+    if ext.lstrip(".").lower() in allowed:
+        return
+
+    content_type = (getattr(data, "content_type", "") or "").lower()
+    fallback = _IMAGE_EXTENSION_BY_CONTENT_TYPE.get(content_type, ".png")
+    if fallback.lstrip(".") not in allowed:
+        fallback = ".png"
+    try:
+        data.name = f"{stem or 'image'}{fallback}"
+    except AttributeError:  # 文件名只读时保持原样，交给后续校验
+        pass
+
+
+class ImageUploadField(serializers.ImageField):
+    """容忍文件名缺失或扩展名非法的图片上传字段。"""
+
+    def to_internal_value(self, data):
+        _normalize_image_upload_extension(data)
+        return super().to_internal_value(data)

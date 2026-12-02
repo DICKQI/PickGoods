@@ -13,8 +13,25 @@ import {
   createDefaultFilterState,
   computeCropperStyle,
   applyHslPerColorToImageData,
+  convertImageFile,
 } from '@/views/goods-form/imageUtils'
 import { createDefaultHslAdjustments } from '@/views/goods-form/cropHistory'
+
+describe('convertImageFile 文件名扩展名', () => {
+  it('输入已是目标格式时仍补上扩展名（回归：main_photo 无扩展名会被后端 400）', async () => {
+    const input = new File([new Uint8Array([1, 2, 3])], 'main_photo', { type: 'image/png' })
+    const output = await convertImageFile(input, 'image/png', 0.92, 'main_photo')
+    expect(output.name).toBe('main_photo.png')
+    expect(output.type).toBe('image/png')
+  })
+
+  it('jpeg 输出使用 .jpg 扩展名', async () => {
+    const input = new File([new Uint8Array([1, 2, 3])], 'main_photo', { type: 'image/jpeg' })
+    const output = await convertImageFile(input, 'image/jpeg', 0.92, 'main_photo')
+    expect(output.name).toBe('main_photo.jpg')
+    expect(output.type).toBe('image/jpeg')
+  })
+})
 
 describe('clamp01', () => {
   it('负数返回 0', () => expect(clamp01(-0.5)).toBe(0))

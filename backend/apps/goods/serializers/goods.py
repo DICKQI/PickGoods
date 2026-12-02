@@ -10,6 +10,7 @@ from core.permissions import is_admin
 from ..utils import compress_image
 from .category import CategorySimpleSerializer
 from .character import CharacterSimpleSerializer
+from .fields import ImageUploadField
 from .ip import IPSimpleSerializer
 from .theme import ThemeSimpleSerializer
 
@@ -393,7 +394,7 @@ class GoodsMoveSerializer(serializers.Serializer):
 class GoodsImageClassifyRequestSerializer(serializers.Serializer):
     """图片分类请求序列化器"""
 
-    image = serializers.ImageField(required=True)
+    image = ImageUploadField(required=True)
 
     def validate_image(self, value):
         max_size = 10 * 1024 * 1024
@@ -417,7 +418,7 @@ class GoodsImageClassifyResponseSerializer(serializers.Serializer):
 class GoodsImageMatchRequestSerializer(serializers.Serializer):
     """谷子主图视觉匹配请求。"""
 
-    image = serializers.ImageField(required=True)
+    image = ImageUploadField(required=True)
 
     def validate_image(self, value):
         max_size = 10 * 1024 * 1024

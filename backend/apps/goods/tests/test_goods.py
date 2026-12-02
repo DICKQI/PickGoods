@@ -1973,6 +1973,65 @@ class GoodsClassifyAPITests(TestCase):
         self.assertEqual(resp.data["suggestions"], [])
         self.assertIn("单一主体轮廓", resp.data["detail"])
 
+    def test_classify_accepts_extension_less_filename(self):
+        """前端裁剪产物可能没有扩展名（filename="main_photo"），不能因扩展名校验被拒。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = self._create_jpeg(lambda d: d.ellipse([20, 20, 180, 180], fill='black'))
+        image_file = SimpleUploadedFile("main_photo", buf.read(), content_type="image/jpeg")
+
+        resp = self.client.post(
+            reverse("goods-classify-image"),
+            {"image": image_file},
+            format="multipart",
+        )
+
+        self.assertEqual(resp.status_code, 200, msg=resp.data)
+        self.assertEqual(resp.data["shape_type"], "round")
+
+    def test_classify_rejects_extension_less_non_image(self):
+        """补扩展名只是为了通过文件名校验，非图片内容仍要被拒绝。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        image_file = SimpleUploadedFile("main_photo", b"not an image", content_type="image/png")
+
+        resp = self.client.post(
+            reverse("goods-classify-image"),
+            {"image": image_file},
+            format="multipart",
+        )
+
+        self.assertEqual(resp.status_code, 400, msg=resp.data)
+        self.assertIn("image", resp.data)
+
+    def test_image_upload_field_normalizes_extension_less_name(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.goods.serializers.fields import ImageUploadField
+        buf = self._create_jpeg(lambda d: d.ellipse([20, 20, 180, 180], fill='black'))
+        image_file = SimpleUploadedFile("main_photo", buf.read(), content_type="image/jpeg")
+
+        value = ImageUploadField().to_internal_value(image_file)
+
+        self.assertEqual(value.name, "main_photo.jpg")
+
+    def test_image_upload_field_normalizes_disallowed_extension(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.goods.serializers.fields import ImageUploadField
+        buf = self._create_jpeg(lambda d: d.ellipse([20, 20, 180, 180], fill='black'))
+        image_file = SimpleUploadedFile("main_photo.heic", buf.read(), content_type="image/jpeg")
+
+        value = ImageUploadField().to_internal_value(image_file)
+
+        self.assertEqual(value.name, "main_photo.jpg")
+
+    def test_image_upload_field_keeps_valid_extension(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.goods.serializers.fields import ImageUploadField
+        buf = self._create_jpeg(lambda d: d.ellipse([20, 20, 180, 180], fill='black'))
+        image_file = SimpleUploadedFile("photo.jpg", buf.read(), content_type="image/jpeg")
+
+        value = ImageUploadField().to_internal_value(image_file)
+
+        self.assertEqual(value.name, "photo.jpg")
+
     def test_classify_requires_auth(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         self.client.force_authenticate(user=None)

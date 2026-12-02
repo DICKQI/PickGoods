@@ -339,8 +339,9 @@ export const convertImageFile = async (
   fileName = 'main_photo',
 ): Promise<File> => {
   const normalizedMime = mimeType === 'image/png' ? 'image/png' : 'image/jpeg'
+  const extension = normalizedMime === 'image/png' ? 'png' : 'jpg'
   if (input.type === normalizedMime && input instanceof File) {
-    return new File([input], fileName, { type: normalizedMime })
+    return new File([input], `${fileName}.${extension}`, { type: normalizedMime })
   }
 
   const bitmapOrImg = await blobToImageBitmap(input)
@@ -368,7 +369,6 @@ export const convertImageFile = async (
   if ('close' in bitmapOrImg && typeof bitmapOrImg.close === 'function') {
     bitmapOrImg.close()
   }
-  const extension = normalizedMime === 'image/png' ? 'png' : 'jpg'
   return new File([output], `${fileName}.${extension}`, { type: normalizedMime })
 }
 
