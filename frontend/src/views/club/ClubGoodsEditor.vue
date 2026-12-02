@@ -495,7 +495,6 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 .mobile-form-dock-wrap { display: none; }
 @media (min-width: 1100px) {
   .editor-workbench { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); gap: 20px; align-items: start; }
-  .editor-side-column { position: sticky; top: 84px; max-height: calc(100vh - 108px); overflow-y: auto; padding-right: 4px; }
 }
 @media (min-width: 1440px) { .editor-workbench { grid-template-columns: minmax(0, 1fr) minmax(380px, 440px); } }
 @media (max-width: 768px) {

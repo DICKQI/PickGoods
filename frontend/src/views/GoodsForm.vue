@@ -2435,15 +2435,6 @@ onUnmounted(() => {
     gap: 20px;
     align-items: start;
   }
-
-  .goods-form--desktop-workbench .goods-form-side-column {
-    position: sticky;
-    top: 84px;
-    align-self: start;
-    max-height: calc(100vh - 108px);
-    overflow-y: auto;
-    padding-right: 4px;
-  }
 }
 @media (min-width: 1440px) {
   .goods-form--desktop-workbench .goods-form-workbench {
