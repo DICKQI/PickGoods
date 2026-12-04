@@ -6,7 +6,7 @@
 
 **Vue 3 · Django 6 · Django REST Framework · Capacitor 8 · Android**
 
-拾谷把收藏从“堆在柜子里的东西”整理成可检索、可统计、可展示的数字档案：录入谷子、整理位置、记录预购、查看角色厨力、制作云展柜和手帐，再通过移动端随时浏览。
+拾谷把收藏从“堆在柜子里的东西”整理成可检索、可统计、可展示的数字档案：录入谷子、整理位置与目录、记录预购、查看角色厨力、解锁成就与装扮、制作云展柜和手帐，再通过移动端随时浏览。
 
 [界面预览](#preview) · [核心能力](#features) · [架构与技术栈](#architecture) · [快速开始](#quick-start) · [文档导航](#docs)
 
@@ -21,8 +21,8 @@
 ## 收藏全流程
 
 ```text
-资产录入 → 详情归档 → 检索整理 → 资产统计 → 角色厨力 → 云展柜 / 手帐 → 分享展示
-                         ↘ 预购提醒      ↘ 社团浏览
+资产录入 → 详情归档 → 检索整理 → 资产统计 → 角色厨力 → 成就与装扮 → 云展柜 / 手帐 → 分享展示
+                                 ↘ 预购提醒      ↘ 社团浏览
 ```
 
 从单件谷子的图片、价格、状态和收纳位置，到 IP、角色、品类和主题的长期积累，拾谷覆盖收藏管理的完整生命周期。
@@ -31,7 +31,7 @@
 
 ## 谷仓与谷子详情
 
-按关键词、IP、角色、品类、主题、状态、位置和官谷属性组合检索。卡片列表支持标准视图与融合主图指纹的相似浏览；打开详情后可查看主图、附加图片、购买信息、收纳位置、备注和同主题收藏。
+按关键词、IP、角色、品类、主题、状态、位置和官谷属性组合检索。卡片列表支持标准视图与融合主图指纹的相似浏览；列表悬停或点击会预取详情，详情带本地缓存与骨架屏，打开后可查看主图、附加图片、购买信息、收纳位置、备注和同主题收藏。
 
 | PC 端 | 移动端 |
 | --- | --- |
@@ -48,7 +48,7 @@
 
 ## 云展柜
 
-创建公开或私有展柜，维护封面、说明和谷子顺序。按品类展示木质吧唧展架、纸制品收纳册和普通收藏列表，移动端提供沉浸式全屏浏览。
+创建公开或私有展柜，维护封面、说明和谷子顺序。按品类展示木质吧唧展架、纸制品收纳册和普通收藏列表：吧唧以圆形金属压边、弧面受光与指针跟随高光呈现，桌面端悬停时随鼠标轻微倾斜（触屏与「减少动态效果」环境自动关闭）；收纳册翻页镜像装订边并预加载目标页。移动端提供沉浸式全屏陈列。
 
 | PC 端 | 移动端 |
 | --- | --- |
@@ -106,21 +106,65 @@
 | --- | --- |
 | <img src="docs/images/readme/pc-location.png" width="720" alt="位置作业台 PC 界面"> | <img src="docs/images/readme/mobile-location.png" width="220" alt="位置作业台移动端界面"> |
 
-## 资料库
+## 整理与资料库
 
-统一维护 IP、角色、关键词、角色头像、树形品类、颜色、形状类型、主题和主题图片池。支持中文与拼音首字母检索，也能从 Bangumi 搜索作品和角色并进行增量同步。
+IP 与角色、品类、主题三个资料库合并进「整理」页，用顶部便签栏在分栏之间切换（旧的 `/ipcharacter`、`/category`、`/theme` 会重定向到对应分栏）；位置作业台独立在「位置」菜单。
 
-| PC 端 | 移动端 |
+- **IP 与角色**：作品封面由服务器托管，卡片墙展示作品类型、关键词与角色数量，支持中文与拼音首字母检索、拖拽排序和「补充封面」。管理员可创建只对自己可见的「个人作品」（带「个人」标记）；普通账号可在个人中心填入自己的 Bangumi Access Token，用本人账号搜索作品、导入角色并增量同步。
+- **品类**：树形品类维护层级、颜色标签、形状类型与谷子件数，支持展开收起、拖动排序和快捷新增子类。
+- **主题**：主题与主题图片池集中维护，支持排序、创建时间区间筛选和分页浏览。
+
+| IP 与角色 PC 端 | IP 与角色移动端 |
 | --- | --- |
-| <img src="docs/images/readme/pc-metadata.png" width="720" alt="IP 与角色 PC 界面"> | <img src="docs/images/readme/mobile-metadata.png" width="220" alt="IP 与角色移动端界面"> |
+| <img src="docs/images/readme/pc-organize-ip.png" width="720" alt="整理 IP 与角色 PC 界面"> | <img src="docs/images/readme/mobile-organize-ip.png" width="220" alt="整理 IP 与角色移动端界面"> |
+
+| 品类 PC 端 | 品类移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-organize-category.png" width="720" alt="整理品类 PC 界面"> | <img src="docs/images/readme/mobile-organize-category.png" width="220" alt="整理品类移动端界面"> |
+
+| 主题 PC 端 | 主题移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-organize-theme.png" width="720" alt="整理主题 PC 界面"> | <img src="docs/images/readme/mobile-organize-theme.png" width="220" alt="整理主题移动端界面"> |
 
 ## 资产录入与识别
 
-完整表单覆盖 IP、角色、品类、主题、状态、位置、数量、购入价格、入手日期、工艺、备注和图片。桌面端信息密度更高，移动端采用分步式表单，并提供草稿、历史裁剪、OCR 和图片匹配能力。
+完整表单覆盖 IP、角色、品类、主题、状态、位置、数量、购入价格、入手日期、工艺、备注和图片。桌面端信息密度更高，移动端采用分步式表单（带 1/4 步骤条），都提供草稿、OCR 订单截图识别和拍图找同款。图片编辑支持圆形、心形（底部圆角与凹口圆角可调）、椭圆与 3–8 边形多边形裁切，导出带透明通道的 PNG。
 
 | PC 端 | 移动端 |
 | --- | --- |
 | <img src="docs/images/readme/pc-goods-form.png" width="720" alt="新增谷子 PC 界面"> | <img src="docs/images/readme/mobile-goods-form.png" width="220" alt="新增谷子移动端界面"> |
+
+## 个人中心、成就与设置
+
+个人中心统一管理账号资料与收藏偏好：账号信息（头像、登录名与密码、Bangumi 接入）、我的社团、成就、装扮库与站内通知。成就体系按累计新增、角色痛柜、累计消费、收藏 IP、关联角色等指标推进，达成后可以领取徽章并选择公开展示；装扮库收纳徽章、头像框、收藏卡皮肤、手帐贴纸包与背景、痛柜主题与效果。设置页可修改后端 API 地址（保存后立即生效）并查看当前版本。
+
+| 账号信息 PC 端 | 账号信息移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-profile-account.png" width="720" alt="个人中心账号信息 PC 界面"> | <img src="docs/images/readme/mobile-profile-account.png" width="220" alt="个人中心账号信息移动端界面"> |
+
+| 我的成就 PC 端 | 我的成就移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-profile-achievements.png" width="720" alt="我的成就 PC 界面"> | <img src="docs/images/readme/mobile-profile-achievements.png" width="220" alt="我的成就移动端界面"> |
+
+| 设置 PC 端 | 设置移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-settings.png" width="720" alt="设置 PC 界面"> | <img src="docs/images/readme/mobile-settings.png" width="220" alt="设置移动端界面"> |
+
+## 登录与注册
+
+登录使用用户名与密码，注册需要图形验证码；社团账号注册走审批流，通过后进入独立的社团工作台。登录后按账号角色进入云展柜或社团控制台，未登录也可以浏览社团目录、公共展柜与设置页。
+
+| 登录 PC 端 | 登录移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-login.png" width="400" alt="登录 PC 界面"> | <img src="docs/images/readme/mobile-login.png" width="220" alt="登录移动端界面"> |
+
+## 管理后台
+
+管理员在独立控制台完成日常运营：运营总览汇总用户、谷子、目录与成就规模，展示增长趋势、告警和最近任务；另有用户与社团审批、谷子管理、IP 与角色、品类、主题、谷子工艺、BGM 自动同步、成就与奖励配置、操作日志与数据导出。
+
+| 运营总览 PC 端 | 运营总览移动端 |
+| --- | --- |
+| <img src="docs/images/readme/pc-admin-overview.png" width="720" alt="管理后台运营总览 PC 界面"> | <img src="docs/images/readme/mobile-admin-overview.png" width="220" alt="管理后台运营总览移动端界面"> |
 
 ---
 
@@ -167,9 +211,12 @@ PickGoods/
 │  ├─ ShiGu/                 # Django 配置与根路由
 │  ├─ apps/goods/            # 谷子、元数据、展柜、手帐和 BGM
 │  ├─ apps/location/         # 树形收纳位置
+│  ├─ apps/users/            # 账号、社团与权限
+│  ├─ apps/reminder/         # 预购与站内通知
+│  ├─ apps/gamification/     # 成就、奖励与装扮
 │  ├─ apps/ocr/              # 订单 OCR
 │  ├─ apps/admin_api/        # 管理员 REST API
-│  └─ core/                  # JWT、认证和权限
+│  └─ core/                  # JWT、认证、权限与审计
 ├─ docs/
 │  └─ images/readme/         # README 双端界面截图
 ├─ CHANGELOG.md
@@ -182,6 +229,7 @@ PickGoods/
 - 谷子、主题、展柜、手帐和位置数据按用户隔离。
 - IP、角色、品类等公共元数据由管理员维护。
 - 检索、OCR 和公开手帐接口配置独立限流。
+- 管理员的用户、内容与配置操作写入审计日志，记录操作对象与影响范围。
 - SQLite 是当前代码的默认数据库，可通过 `PICKGOODS_DB_PATH` 指定数据库文件。
 
 <a id="quick-start"></a>
@@ -232,6 +280,14 @@ npx pnpm@9.15.4 dev
 ```
 
 Vite 通常运行在 `http://localhost:5173`，开发代理会将 `/api` 转发到 `http://127.0.0.1:8000`。
+
+需要连接局域网或远端后端时，可以在 `frontend/.env.local`（已被 gitignore）里指定构建期变量：
+
+```env
+VITE_API_BASE_URL=http://192.168.1.10:8000
+```
+
+也可以直接在「设置」页填写后端 API 地址，它会即时写入 `localStorage` 并立即生效。跨机访问要求后端允许前端的来源（当前开发配置为全放开 CORS）。
 
 前端确定后端地址的优先级为：
 
@@ -288,17 +344,17 @@ python manage.py prune_goods_match_attempts
 | 入口 | 地址或路由 |
 | --- | --- |
 | 云展柜首页 | `/showcase` |
+| 谷仓 / 手帐 / 统计看板 | `/showcase?tab=barn`、`?tab=journal`、`?tab=stats` |
 | 社团目录与详情 | `/clubs`、`/clubs/:id` |
 | 社团工作台 | `/club/*` |
 | 新增和编辑谷子 | `/goods/new`、`/goods/:id/edit` |
 | 草稿箱 | `/goods/drafts` |
 | 位置作业台 | `/location` |
-| IP 与角色 | `/ipcharacter` |
+| 整理（IP 与角色 / 品类 / 主题） | `/organize?tab=ip`、`?tab=category`、`?tab=theme` |
 | 角色厨力 | `/characters/:id/stats` |
-| 品类管理 | `/category` |
-| 主题管理 | `/theme` |
 | 预购管理 | `/preorders` |
-| 个人中心 | `/profile/*` |
+| 个人中心 | `/profile/account`、`/profile/clubs`、`/profile/achievements`、`/profile/rewards` |
+| 设置 | `/settings` |
 | 管理后台 | `/admin/*` |
 | Django Admin | `/admin/` |
 | Swagger UI | `/api/schema/swagger-ui/` |
@@ -313,10 +369,11 @@ python manage.py prune_goods_match_attempts
 - `/api/journals/`、`/api/journal-pages/`：手帐本、页面、版本和公开分享。
 - `/api/location/`：位置树、摘要、节点移动和谷子归位。
 - `/api/clubs/`：社团目录、详情、公开谷子、收藏和社团工作台。
-- `/api/preorders/`：预购、提醒、延期和转库存。
+- `/api/preorders/`、`/api/notifications/`：预购、提醒、延期、转库存和站内通知。
+- `/api/gamification/`：成就总览、成就奖励、领取、装备槽与公开徽章。
 - `/api/bgm/`：Bangumi 搜索与角色同步。
 - `/api/ocr/recognize/`：订单截图 OCR。
-- `/api/admin/`：管理员用户、工艺和 BGM 同步管理。
+- `/api/admin/`：管理员用户与社团审批、谷子、目录、工艺、成就奖励、BGM 同步和审计日志。
 
 完整接口说明参见 [backend/api.md](backend/api.md) 和 [backend/admin_api.md](backend/admin_api.md)。
 
