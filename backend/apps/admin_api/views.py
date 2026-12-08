@@ -509,6 +509,7 @@ class AdminGoodsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         "quantity",
         "status",
         "purchase_date",
+        "shop_name",
         "created_at",
         "updated_at",
     ]

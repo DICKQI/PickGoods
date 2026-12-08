@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createGoods } from '@/api/goods'
+import { readApiErrorMessage } from '@/utils/apiError'
 import type { GoodsCreateResponse, GoodsDuplicateCandidate, GoodsInput } from '@/api/types'
 
 export function useDuplicateHandler(options: {
@@ -68,10 +69,9 @@ export function useDuplicateHandler(options: {
       await notifySuccess(result, payload)
     } catch (err: any) {
       if (err.response?.status === 400) {
-        const detail = err.response?.data?.detail
-        ElMessage.warning(detail || err.message || '请求参数错误')
+        ElMessage.warning(readApiErrorMessage(err, '请求参数错误'))
       } else {
-        ElMessage.error(err.message || '操作失败')
+        ElMessage.error(readApiErrorMessage(err, '操作失败'))
       }
     } finally {
       submitting.value = false
@@ -90,7 +90,7 @@ export function useDuplicateHandler(options: {
       pendingCreatePayload.value = null
       await notifySuccess(result, payload)
     } catch (err: any) {
-      ElMessage.error(err.message || '创建失败')
+      ElMessage.error(readApiErrorMessage(err, '创建失败'))
     } finally {
       submitting.value = false
     }

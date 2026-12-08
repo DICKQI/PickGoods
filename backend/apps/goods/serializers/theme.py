@@ -7,6 +7,7 @@ from apps.users.models import User as UserModel
 from core.permissions import is_admin
 
 from ..models import IP, Theme, ThemeImage, ThemeTemplate
+from ..shop import strip_legacy_shop_lines
 from ..utils import compress_image
 from .ip import IPSimpleSerializer
 
@@ -68,6 +69,14 @@ class ThemeTemplateSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = ("id", "theme", "created_at", "updated_at")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # 老模板里可能还留着历史「店铺：」行（迁移没覆盖到或用户手填）。
+        # 读时清洗，保证选择模板不会把店铺行塞回新谷子的备注。
+        if data.get("notes"):
+            data["notes"] = strip_legacy_shop_lines(data["notes"])
+        return data
 
 
 class ThemeTemplatePayloadSerializer(serializers.Serializer):

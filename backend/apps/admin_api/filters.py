@@ -55,6 +55,19 @@ class AdminGoodsFilter(django_filters.FilterSet):
         queryset=Character.objects.all(),
         conjoined=False,
     )
+    # 店铺字段：平台精确匹配、名称模糊、链接有无
+    shop_platform = django_filters.CharFilter(
+        field_name="shop_platform",
+        lookup_expr="exact",
+    )
+    shop_name = django_filters.CharFilter(
+        field_name="shop_name",
+        lookup_expr="icontains",
+    )
+    shop_url__isnull = django_filters.BooleanFilter(
+        field_name="shop_url",
+        lookup_expr="isnull",
+    )
 
     class Meta:
         model = Goods
@@ -67,6 +80,9 @@ class AdminGoodsFilter(django_filters.FilterSet):
             "is_official",
             "has_main_photo",
             "character",
+            "shop_platform",
+            "shop_name",
+            "shop_url__isnull",
             "purchase_date__gte",
             "purchase_date__lte",
             "created_at__gte",

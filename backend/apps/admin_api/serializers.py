@@ -185,6 +185,10 @@ class AdminGoodsListSerializer(GoodsListSerializer):
             "purchase_date",
             "created_at",
             "updated_at",
+            # 店铺字段拆出后，后台列表/导出需要能看到并筛选
+            "shop_platform",
+            "shop_name",
+            "shop_url",
         )
 
 

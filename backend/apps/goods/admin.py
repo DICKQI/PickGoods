@@ -152,6 +152,8 @@ class GoodsAdmin(admin.ModelAdmin):
         "price",
         "purchase_date",
         "is_official",
+        "shop_platform",
+        "shop_name",
         "created_at",
         "order",
     )
@@ -161,6 +163,7 @@ class GoodsAdmin(admin.ModelAdmin):
         "category",
         "status",
         "is_official",
+        "shop_platform",
         "location",
         "purchase_date",
         "created_at",
@@ -172,6 +175,8 @@ class GoodsAdmin(admin.ModelAdmin):
         "characters__name",
         "category__name",
         "location__path_name",
+        "shop_name",
+        "shop_url",
     )
     autocomplete_fields = ("ip", "characters", "category", "location")
     inlines = [GuziImageInline]

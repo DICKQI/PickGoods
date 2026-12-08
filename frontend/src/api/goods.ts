@@ -44,14 +44,23 @@ export function getGoodsDetail(id: string, options?: { suppressGlobalError?: boo
   })
 }
 
+interface MutationOptions {
+  /** 调用方自行展示错误时设为 true，避免全局拦截器再弹一次同样的提示 */
+  suppressGlobalError?: boolean
+}
+
 // 创建谷子（主数据 JSON）。201 新建成功返回详情，200 合并成功返回详情且 merged: true
-export function createGoods(data: GoodsInput) {
-  return request.post<GoodsCreateResponse>('/api/goods/', data)
+export function createGoods(data: GoodsInput, options?: MutationOptions) {
+  return request.post<GoodsCreateResponse>('/api/goods/', data, {
+    suppressGlobalError: options?.suppressGlobalError,
+  })
 }
 
 // 更新谷子（主数据 JSON）
-export function updateGoods(id: string, data: GoodsInput) {
-  return request.put<GoodsDetail>(`/api/goods/${id}/`, data)
+export function updateGoods(id: string, data: GoodsInput, options?: MutationOptions) {
+  return request.put<GoodsDetail>(`/api/goods/${id}/`, data, {
+    suppressGlobalError: options?.suppressGlobalError,
+  })
 }
 
 /** 局部更新谷子字段（社团工作区发布/下架等轻量编辑使用） */

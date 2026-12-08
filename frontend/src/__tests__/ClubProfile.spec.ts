@@ -81,14 +81,23 @@ async function mountPage() {
 describe('ClubProfile 平台入口', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('只展示三个固定平台输入项和本地 logo', () => {
+  it('只展示三个固定平台输入项，logo 复用统一元数据', () => {
     expect(source).toContain('平台入口')
-    expect(source).toContain('/brand/taobao.png')
-    expect(source).toContain('/brand/xiaohongshu.png')
-    expect(source).toContain('/brand/weidian.png')
+    // logo / 标签 / 示例域名只在 @/utils/shopPlatforms 维护一份：
+    // 页面本身不应再硬编码品牌图路径，否则加平台要改四处。
+    expect(source).toContain('SHOP_PLATFORMS')
+    expect(source).not.toContain('/brand/taobao.png')
     expect(source).not.toContain('其他入口（每行：标签 | URL）')
     expect(source).not.toContain('storeLinksText')
     expect(source).toContain('v-model="form[platform.key]"')
+  })
+
+  it('渲染三个平台入口并使用本地品牌图', async () => {
+    const wrapper = await mountPage()
+    const logos = wrapper.findAll('.platform-card__logo img').map(img => img.attributes('src'))
+
+    expect(logos).toEqual(['/brand/taobao.png', '/brand/xiaohongshu.png', '/brand/weidian.png'])
+    expect(wrapper.findAll('.platform-card')).toHaveLength(3)
   })
 
   it('保存时提交三个平台字段且不覆盖后端保留的自定义链接', async () => {

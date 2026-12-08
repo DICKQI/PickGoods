@@ -123,9 +123,9 @@
 | `price`        | Decimal(10,2，可空)          | 购入单价                                                             |
 | `purchase_date`| Date，可空                   | 入手日期                                                             |
 | `is_official`  | Boolean                      | 是否官谷，默认 `true`                                               |
-| `shop_platform` | Char(20)，可空                | 店铺类型：`taobao`(淘宝)、`xiaohongshu`(小红书)、`weidian`(微店) |
+| `shop_platform` | Char(20)，可空                | 店铺类型：`taobao`(淘宝)、`xiaohongshu`(小红书)、`weidian`(微店)；传 `null` 视为空 |
 | `shop_name`    | Char(200)，可空               | 店铺名称                                                             |
-| `shop_url`     | URL(500)，可空                | 店铺链接，仅允许 `http`/`https`                                      |
+| `shop_url`     | URL(500)，可空                | 店铺链接，仅允许 `http`/`https`；空白串归一为 `null`                 |
 | `status`       | Char(20)                     | 状态：`draft`(草稿)、`in_cabinet`(在馆)、`outdoor`(出街中)、`sold`(已售出)        |
 | `notes`        | Text，可空                   | 备注，如：瑕疵说明、购入渠道等                                      |
 | `created_at`   | DateTime                     | 创建时间                                                             |
@@ -1098,6 +1098,9 @@ GET /api/goods/?group_by=theme&page=1&page_size=20
   "price": "89.00",
   "purchase_date": "2024-09-20",
   "is_official": true,
+  "shop_platform": "taobao",
+  "shop_name": "miHoYo官方旗舰店",
+  "shop_url": "https://shop.mihoyo.com/item/1",
   "status": "in_cabinet",
   "notes": "B站谷子团，板子有轻微划痕",
   "created_at": "2024-09-21T10:00:00Z",
@@ -1150,6 +1153,9 @@ GET /api/goods/?group_by=theme&page=1&page_size=20
   "price": "89.00",
   "purchase_date": "2024-09-20",
   "is_official": true,
+  "shop_platform": "taobao",
+  "shop_name": "miHoYo官方旗舰店",
+  "shop_url": "https://shop.mihoyo.com/item/1",
   "status": "in_cabinet",
   "notes": "线下展会购入"
 }

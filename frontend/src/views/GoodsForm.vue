@@ -231,7 +231,7 @@
           <el-row :gutter="20" class="shop-field-row">
             <el-col :xs="24" :sm="8">
               <el-form-item label="店铺类型" prop="shop_platform">
-                <el-select v-model="formData.shop_platform" placeholder="选择店铺类型" clearable style="width: 100%">
+                <el-select v-model="formData.shop_platform" placeholder="选择店铺类型" clearable :value-on-clear="''" style="width: 100%">
                   <el-option v-for="platform in SHOP_PLATFORMS" :key="platform.value" :label="platform.label" :value="platform.value">
                     <span class="shop-platform-option">
                       <img :src="platform.logo" :alt="`${platform.label} logo`" class="shop-platform-option__logo" />
@@ -248,7 +248,13 @@
             </el-col>
             <el-col :xs="24" :sm="8">
               <el-form-item label="店铺链接" prop="shop_url">
-                <el-input v-model="formData.shop_url" clearable :placeholder="shopUrlPlaceholder" />
+                <el-input
+                  v-model="formData.shop_url"
+                  clearable
+                  :maxlength="SHOP_URL_MAX_LENGTH"
+                  show-word-limit
+                  :placeholder="shopUrlPlaceholder"
+                />
               </el-form-item>
             </el-col>
           </el-row>
@@ -691,7 +697,14 @@ import { useGoodsEditNavigation } from '@/composables/useGoodsEditNavigation'
 import { useGoodsDetailStore } from '@/stores/goodsDetail'
 import { getCurrentBaseURL } from '@/utils/request'
 import { ipLabel } from '@/utils/ip'
-import { SHOP_PLATFORMS, isSafeShopUrl } from '@/utils/shopPlatforms'
+import {
+  SHOP_PLATFORMS,
+  SHOP_URL_MAX_LENGTH,
+  isValidShopUrl,
+  normalizeShopUrl,
+  validateShopConsistency,
+} from '@/utils/shopPlatforms'
+import { readApiErrorMessage } from '@/utils/apiError'
 import { getClubs, getClubGoods, getClubGoodsImportTemplate, importClubGoods } from '@/api/clubs'
 import type { Club, ClubGoodsListItem, ClubImportTemplate } from '@/api/types'
 import { useClubImportQueueStore, type ClubImportQueueItem } from '@/stores/clubImportQueue'
@@ -767,7 +780,7 @@ const formData = ref({
 
 const shopUrlPlaceholder = computed(() => {
   const platform = SHOP_PLATFORMS.find(item => item.value === formData.value.shop_platform)
-  return platform ? `https://${platform.host}/...` : '填写店铺链接（可选）'
+  return platform ? `https://${platform.hosts[0]}/...` : '填写店铺链接（可选）'
 })
 
 const clubImportVisible = ref(false)
@@ -1005,8 +1018,15 @@ const rules: FormRules = {
   }],
   shop_url: [{
     validator: (_rule, value, callback) => {
-      if (!value || isSafeShopUrl(value)) callback()
-      else callback(new Error('店铺链接需以 http:// 或 https:// 开头'))
+      if (!value || isValidShopUrl(value)) {
+        callback()
+        return
+      }
+      if (String(value).trim().length > SHOP_URL_MAX_LENGTH) {
+        callback(new Error(`店铺链接不能超过 ${SHOP_URL_MAX_LENGTH} 个字符`))
+        return
+      }
+      callback(new Error('店铺链接需是 http:// 或 https:// 开头的完整网址'))
     },
     trigger: 'blur',
   }],
@@ -1305,17 +1325,31 @@ const promptAndCreateThemeTemplate = async (goodsIdValue: string, themeId: numbe
         type: 'warning',
         confirmButtonText: '创建模板',
         cancelButtonText: '不创建模板',
+        // 这一步不允许被「跳过」：关掉所有隐式关闭途径。
+        // closeOnHashChange 默认是 true，路由 hash 变化会静默关掉弹窗。
         showClose: false,
         closeOnClickModal: false,
         closeOnPressEscape: false,
+        closeOnHashChange: false,
       },
     )
-  } catch {
+  } catch (action) {
+    // 'cancel' = 用户点了「不创建模板」；'close' = 被其它途径关闭。
+    // 两者都不创建模板，但后者值得留痕，便于排查「用户说没看到弹窗」。
+    if (action !== 'cancel') {
+      console.warn('创建主题模板弹窗被关闭（未选择）:', action)
+    }
     return
   }
 
+  // 模板与图片复制分开 try：模板存成功但图片复制失败时，不应整体报失败。
   await saveThemeTemplate(themeId, buildThemeTemplatePayload())
-  await copyThemeImagesFromGoods(themeId, goodsIdValue)
+  try {
+    await copyThemeImagesFromGoods(themeId, goodsIdValue)
+  } catch (error) {
+    console.error('主题图片复制失败:', error)
+    ElMessage.warning('主题模板已保存，但图片复制失败')
+  }
 }
 
 const resolveThemeImageUrl = (url: string) => {
@@ -1389,8 +1423,14 @@ const runNewThemePostSaveFlow = async (
   themeId: number | null | undefined,
 ) => {
   await syncNewThemeNotes(themeId)
-  if (mode === 'publish') {
+  if (mode !== 'publish') return
+  // 模板属于「谷子创建成功后的附加动作」。它失败绝不能冒泡到 submitByMode 的
+  // catch：那会把已经落库的成功提示成「提交失败」，让用户以为没保存而重复提交。
+  try {
     await promptAndCreateThemeTemplate(goodsIdValue, themeId ?? null)
+  } catch (error) {
+    console.error('创建主题模板失败:', error)
+    ElMessage.warning('谷子已保存，但主题模板创建失败，可在「主题管理」里手动创建')
   }
 }
 
@@ -1955,15 +1995,36 @@ const runDraftValidation = () => {
   return true
 }
 
+/**
+ * 店铺字段校验，规则必须与后端 `GoodsDetailSerializer` 逐条对齐。
+ *
+ * - 格式与长度：草稿和发布都校验（格式错误的数据不该落库）；
+ * - 平台必填、平台与链接一致：只在发布时校验，草稿本就允许半成品。
+ */
 const validateShopInput = (mode: 'draft' | 'publish') => {
-  const shopUrl = (formData.value.shop_url || '').trim()
-  if (shopUrl && !isSafeShopUrl(shopUrl)) {
-    ElMessage.warning('店铺链接需以 http:// 或 https:// 开头')
+  const shopUrl = normalizeShopUrl(formData.value.shop_url)
+  const shopName = (formData.value.shop_name || '').trim()
+  const platform = formData.value.shop_platform || ''
+
+  if (shopUrl && !isValidShopUrl(shopUrl)) {
+    ElMessage.warning(
+      shopUrl.length > SHOP_URL_MAX_LENGTH
+        ? `店铺链接不能超过 ${SHOP_URL_MAX_LENGTH} 个字符`
+        : '店铺链接需是 http:// 或 https:// 开头的完整网址',
+    )
     return false
   }
-  if (mode === 'publish' && !formData.value.shop_platform && ((formData.value.shop_name || '').trim() || shopUrl)) {
-    ElMessage.warning('请选择店铺类型')
-    return false
+
+  if (mode === 'publish') {
+    if (!platform && (shopName || shopUrl)) {
+      ElMessage.warning('请选择店铺类型')
+      return false
+    }
+    const mismatch = validateShopConsistency(platform, shopUrl)
+    if (mismatch) {
+      ElMessage.warning(mismatch)
+      return false
+    }
   }
   return true
 }
@@ -2017,7 +2078,7 @@ const submitByMode = async (mode: 'draft' | 'publish') => {
 
     if (route.params.id) {
       const id = route.params.id as string
-      await updateGoods(id, submitData)
+      await updateGoods(id, submitData, { suppressGlobalError: true })
       goodsDetailStore.invalidateGoodsDetail(id)
       if (mainPhotoFile.value) await uploadMainPhoto(id, mainPhotoFile.value)
       await handleAdditionalPhotosUpload(id)
@@ -2044,7 +2105,7 @@ const submitByMode = async (mode: 'draft' | 'publish') => {
           source_photo_ids: getClubSourcePhotoIdsInDisplayOrder(),
           source_photo_labels: getClubSourcePhotoLabelOverrides(),
         })
-        : await createGoods(createPayload)
+        : await createGoods(createPayload, { suppressGlobalError: true })
       await onCreateOrMergeSuccess(result, mode, createPayload.theme_id ?? null)
     }
   } catch (err: any) {
@@ -2088,9 +2149,10 @@ const submitByMode = async (mode: 'draft' | 'publish') => {
         ElMessage.error(data?.detail || err.message || '提交失败')
       }
     } else if (err.response?.status === 400) {
-      ElMessage.warning(err.response?.data?.detail || err.message || '请求参数错误')
+      // DRF 字段级错误没有 detail，必须展平后带中文字段名展示
+      ElMessage.warning(readApiErrorMessage(err, '请求参数错误'))
     } else {
-      ElMessage.error(err.message || '提交失败')
+      ElMessage.error(readApiErrorMessage(err, '提交失败'))
     }
   } finally {
     submitting.value = false

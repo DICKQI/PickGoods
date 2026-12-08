@@ -548,6 +548,7 @@ import {
   parseClubGoodsFilters,
 } from '@/views/club/clubPublicGoodsFilters'
 import type { ClubPublicGoodsFilterState } from '@/views/club/clubPublicGoodsFilters'
+import { SHOP_PLATFORMS } from '@/utils/shopPlatforms'
 import type {
   Club,
   ClubGoodsFacets,
@@ -662,12 +663,12 @@ watch(isTilting, (value) => {
 // 搜索/筛选/翻页会整体替换列表，旧卡片收不到 pointerleave，必须主动复位
 watch(goodsItems, () => endCardTilt())
 
-type PlatformKey = 'taobao_url' | 'xiaohongshu_url' | 'weidian_url'
-const platformLinkDefinitions: Array<{ key: PlatformKey; label: string; logo: string }> = [
-  { key: 'taobao_url', label: '淘宝', logo: '/brand/taobao.png' },
-  { key: 'xiaohongshu_url', label: '小红书', logo: '/brand/xiaohongshu.png' },
-  { key: 'weidian_url', label: '微店', logo: '/brand/weidian.png' },
-]
+// 平台标签与 logo 只在 @/utils/shopPlatforms 维护一份，社团页与谷子店共复用
+const platformLinkDefinitions = SHOP_PLATFORMS.map(platform => ({
+  key: platform.clubField,
+  label: platform.label,
+  logo: platform.logo,
+}))
 
 let goodsRequestSequence = 0
 let clubRequestSequence = 0

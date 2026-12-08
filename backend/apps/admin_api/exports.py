@@ -21,6 +21,7 @@ from apps.goods.models import (
     IP,
     Theme,
 )
+from apps.goods.shop import SHOP_PLATFORM_LABELS
 from apps.users.models import User
 from core.permissions import IsAdmin
 
@@ -133,6 +134,9 @@ def _export_goods(request):
         "单价",
         "官谷",
         "入手日期",
+        "店铺类型",
+        "店铺名称",
+        "店铺链接",
         "创建时间",
         "更新时间",
     ), lambda obj: (
@@ -148,6 +152,9 @@ def _export_goods(request):
         obj.price,
         "是" if obj.is_official else "否",
         obj.purchase_date,
+        SHOP_PLATFORM_LABELS.get(obj.shop_platform, obj.shop_platform or ""),
+        obj.shop_name,
+        obj.shop_url or "",
         obj.created_at,
         obj.updated_at,
     )

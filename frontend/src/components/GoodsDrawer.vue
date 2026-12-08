@@ -130,21 +130,7 @@
               <div v-if="mobileShopDisplay" class="mobile-summary-row mobile-shop-row">
                 <dt>店铺</dt>
                 <dd :title="mobileShopDisplay.name">
-                  <img
-                    v-if="mobileShopDisplay.platform"
-                    class="mobile-shop-logo"
-                    :src="mobileShopDisplay.platform.logo"
-                    :alt="`${mobileShopDisplay.platform.label} logo`"
-                  />
-                  <a
-                    v-if="mobileShopDisplay.url"
-                    class="mobile-shop-link"
-                    :href="mobileShopDisplay.url"
-                    target="_blank"
-                    rel="noreferrer"
-                    :aria-label="`${mobileShopDisplay.name}（在新窗口打开）`"
-                  >{{ mobileShopDisplay.name }}</a>
-                  <span v-else>{{ mobileShopDisplay.name }}</span>
+                  <GoodsShopRow :detail="detail" />
                 </dd>
               </div>
             </dl>
@@ -279,6 +265,7 @@ import { useResponsiveDevice } from '@/composables/useResponsiveDevice'
 import { getGoodsList } from '@/api/goods'
 import SquarePaddedImage from '@/components/SquarePaddedImage.vue'
 import GoodsDetailDesktop from '@/components/goods-detail/GoodsDetailDesktop.vue'
+import GoodsShopRow from '@/components/goods-detail/GoodsShopRow.vue'
 import { getReadableMarqueeDuration } from '@/utils/readableMarquee'
 import { resolveShopDisplay } from '@/utils/shopPlatforms'
 import type { GoodsDetail, GoodsListItem } from '@/api/types'
@@ -1172,26 +1159,7 @@ onBeforeUnmount(() => {
 .mobile-shop-row dd {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.mobile-shop-logo {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  display: block;
-}
-
-.mobile-shop-link {
-  overflow: hidden;
-  color: var(--primary-gold-dark, #b8941f);
-  text-decoration: none;
-  text-overflow: ellipsis;
-}
-
-.mobile-shop-link:hover,
-.mobile-shop-link:focus-visible {
-  text-decoration: underline;
+  min-width: 0;
 }
 
 .mobile-stat-grid {

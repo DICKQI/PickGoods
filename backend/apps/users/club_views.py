@@ -826,6 +826,11 @@ class ClubGoodsImportTemplateView(APIView):
                 "quantity": 1,
                 "is_official": False,
                 "status": "intended",
+                # 社团目录本身没有店铺概念；导入页沿用谷子表单，这三个字段
+                # 由吃谷人自己填写，所以默认给空值占位。
+                "shop_platform": "",
+                "shop_name": "",
+                "shop_url": None,
             },
             "existing": {
                 "goods_id": str(existing_goods.id),
@@ -916,7 +921,19 @@ class ClubGoodsImportView(viewsets.ViewSet):
                 ]
             if existing:
                 existing.quantity += 1
-                existing.save(update_fields=["quantity", "updated_at"])
+                update_fields = ["quantity", "updated_at"]
+                # 合并时只在原值为空时补写店铺字段：不覆盖用户此前录入的内容，
+                # 但也不让这次填写的店铺信息白白丢掉。
+                incoming_shop = {
+                    "shop_platform": values.get("shop_platform") or "",
+                    "shop_name": values.get("shop_name") or "",
+                    "shop_url": values.get("shop_url"),
+                }
+                for field, incoming in incoming_shop.items():
+                    if incoming and not getattr(existing, field, ""):
+                        setattr(existing, field, incoming)
+                        update_fields.append(field)
+                existing.save(update_fields=update_fields)
                 existing_origin.updated_at = timezone.now()
                 existing_origin.save(update_fields=["updated_at"])
                 ClubGoodsImportEvent.objects.create(
@@ -953,6 +970,9 @@ class ClubGoodsImportView(viewsets.ViewSet):
                     is_official=False,
                     status=values["status"],
                     notes=values.get("notes") or "",
+                    shop_platform=values.get("shop_platform") or "",
+                    shop_name=values.get("shop_name") or "",
+                    shop_url=values.get("shop_url"),
                     order=(Goods.objects.filter(user=target_user).aggregate(min_order=Min("order"))["min_order"] or 0) - 1000,
                 )
                 result.characters.set(values.get("character_ids") or source.characters.all())

@@ -108,14 +108,15 @@ import { Check, Upload } from '@element-plus/icons-vue'
 import { getMyClub, updateMyClub, uploadMyClubAvatar } from '@/api/clubs'
 import { useAuthStore } from '@/stores/auth'
 import type { Club } from '@/api/types'
+import { SHOP_PLATFORMS } from '@/utils/shopPlatforms'
 
-type PlatformKey = 'taobao_url' | 'xiaohongshu_url' | 'weidian_url'
-
-const platforms: Array<{ key: PlatformKey; label: string; host: string; logo: string }> = [
-  { key: 'taobao_url', label: '淘宝', host: 'shop.taobao.com', logo: '/brand/taobao.png' },
-  { key: 'xiaohongshu_url', label: '小红书', host: 'xiaohongshu.com', logo: '/brand/xiaohongshu.png' },
-  { key: 'weidian_url', label: '微店', host: 'weidian.com', logo: '/brand/weidian.png' },
-]
+// 平台标签、logo、示例域名只在 @/utils/shopPlatforms 维护一份
+const platforms = SHOP_PLATFORMS.map(platform => ({
+  key: platform.clubField,
+  label: platform.label,
+  host: platform.hosts[0],
+  logo: platform.logo,
+}))
 
 const loading = ref(false)
 const saving = ref(false)

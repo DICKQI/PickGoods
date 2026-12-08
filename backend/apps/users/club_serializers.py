@@ -18,6 +18,15 @@ from apps.goods.serializers.category import CategorySimpleSerializer
 from apps.goods.serializers.character import CharacterSimpleSerializer
 from apps.goods.serializers.ip import IPSimpleSerializer
 from apps.goods.serializers.theme import ThemeSimpleSerializer
+from apps.goods.shop import (
+    SHOP_PLATFORMS,
+    SHOP_URL_MAX_LENGTH,
+    normalize_shop_name,
+    normalize_shop_platform,
+    normalize_shop_url,
+    shop_info_missing_platform,
+    validate_shop_consistency,
+)
 from apps.goods.utils import compress_image
 
 from .models import Club, ClubFavorite, User
@@ -422,6 +431,26 @@ class ClubImportSerializer(serializers.Serializer):
     purchase_date = serializers.DateField(allow_null=True, required=False)
     notes = serializers.CharField(allow_blank=True, allow_null=True, required=False)
     is_official = serializers.BooleanField(required=False)
+    # 店铺字段：表单与社团导入共用同一个页面，导入时也必须把它们写进个人谷子，
+    # 否则用户在导入流程里填的店铺信息会被静默丢弃。
+    shop_platform = serializers.ChoiceField(
+        choices=SHOP_PLATFORMS,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    shop_name = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    shop_url = serializers.CharField(
+        max_length=SHOP_URL_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     source_photo_ids = serializers.ListField(
         child=serializers.IntegerField(),
         required=False,
@@ -436,6 +465,30 @@ class ClubImportSerializer(serializers.Serializer):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("source_photo_ids 不能包含重复 ID")
         return value
+
+    def validate_shop_platform(self, value):
+        return normalize_shop_platform(value)
+
+    def validate_shop_name(self, value):
+        return normalize_shop_name(value)
+
+    def validate_shop_url(self, value):
+        return normalize_shop_url(value)
+
+    def validate(self, attrs):
+        # 草稿允许半成品：只校验已填的链接格式（由 validate_shop_url 负责），
+        # 不要求「填了店铺信息就必须选类型」——与 GoodsDetailSerializer 一致。
+        is_draft = str(attrs.get("status") or "").strip().lower() == "draft"
+        shop_platform = attrs.get("shop_platform") or ""
+        shop_name = attrs.get("shop_name") or ""
+        shop_url = attrs.get("shop_url") or ""
+        if not is_draft:
+            if shop_info_missing_platform(shop_name, shop_url, shop_platform):
+                raise serializers.ValidationError(
+                    {"shop_platform": "填写了店铺信息后必须选择店铺类型"}
+                )
+            validate_shop_consistency(shop_platform, shop_url)
+        return attrs
 
 
 class ClubImportTemplateSerializer(serializers.Serializer):

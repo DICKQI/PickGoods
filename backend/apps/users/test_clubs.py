@@ -859,6 +859,10 @@ class ClubFeatureAPITestCase(TestCase):
         self.assertIsNone(template.json()["defaults"]["theme_name"])
         self.assertIsNone(template.json()["defaults"]["purchase_date"])
         self.assertEqual(template.json()["defaults"]["notes"], "")
+        # 社团目录没有店铺概念，导入模板给出空占位，字段必须存在
+        self.assertEqual(template.json()["defaults"]["shop_platform"], "")
+        self.assertEqual(template.json()["defaults"]["shop_name"], "")
+        self.assertIsNone(template.json()["defaults"]["shop_url"])
 
         imported = self.client.post(
             f"/api/clubs/goods/{self.source.id}/import/",
@@ -995,6 +999,105 @@ class ClubFeatureAPITestCase(TestCase):
         self.assertEqual(goods.quantity, 2)
         self.assertEqual(goods.status, "intended")
         self.assertEqual(ClubGoodsImportEvent.objects.filter(origin=origin, operation="merged").count(), 1)
+
+    def test_import_persists_shop_fields(self):
+        """导入页复用谷子表单，填写的店铺字段必须落库，不能被静默丢弃。"""
+        self.client.force_authenticate(self.collector)
+        response = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {
+                "status": "intended",
+                "shop_platform": "taobao",
+                "shop_name": "导入店铺",
+                "shop_url": "https://shop.taobao.com/import",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+            msg=getattr(response, "data", response.content),
+        )
+        goods = Goods.objects.get(user=self.collector)
+        self.assertEqual(goods.shop_platform, "taobao")
+        self.assertEqual(goods.shop_name, "导入店铺")
+        self.assertEqual(goods.shop_url, "https://shop.taobao.com/import")
+
+    def test_import_rejects_platform_url_mismatch(self):
+        self.client.force_authenticate(self.collector)
+        response = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {
+                "status": "intended",
+                "shop_platform": "taobao",
+                "shop_url": "https://weidian.com/item/1",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("shop_url", response.json())
+
+    def test_import_merge_keeps_existing_shop_fields(self):
+        """合并（数量 +1）不能覆盖用户已经录入的店铺信息。"""
+        self.client.force_authenticate(self.collector)
+        first = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {
+                "status": "intended",
+                "shop_platform": "weidian",
+                "shop_name": "我原来的店",
+                "shop_url": "https://weidian.com/item/9",
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+
+        merged = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {
+                "status": "intended",
+                "confirm_duplicate": True,
+                "shop_platform": "taobao",
+                "shop_name": "新填的店",
+                "shop_url": "https://shop.taobao.com/new",
+            },
+            format="json",
+        )
+        self.assertEqual(merged.status_code, status.HTTP_200_OK)
+
+        goods = Goods.objects.get(user=self.collector)
+        self.assertEqual(goods.quantity, 2)
+        self.assertEqual(goods.shop_platform, "weidian")
+        self.assertEqual(goods.shop_name, "我原来的店")
+        self.assertEqual(goods.shop_url, "https://weidian.com/item/9")
+
+    def test_import_merge_fills_empty_shop_fields(self):
+        """原值为空的字段在合并时补齐，避免这次填写白填。"""
+        self.client.force_authenticate(self.collector)
+        first = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {"status": "intended"},
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+
+        merged = self.client.post(
+            f"/api/clubs/goods/{self.source.id}/import/",
+            {
+                "status": "intended",
+                "confirm_duplicate": True,
+                "shop_platform": "xiaohongshu",
+                "shop_name": "补上的店",
+            },
+            format="json",
+        )
+        self.assertEqual(merged.status_code, status.HTTP_200_OK)
+
+        goods = Goods.objects.get(user=self.collector)
+        self.assertEqual(goods.shop_platform, "xiaohongshu")
+        self.assertEqual(goods.shop_name, "补上的店")
 
     def test_import_reuses_orphaned_origin_after_personal_goods_deletion(self):
         self.client.force_authenticate(self.collector)

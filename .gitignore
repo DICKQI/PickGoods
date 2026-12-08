@@ -161,4 +161,8 @@ dsh-usage/
 # Local mobile UI verification screenshots and video
 /frontend/artifacts/
 
+# 后端运行期产物（gunicorn 日志、回填存档、pid）
+/backend/logs/
+/backend/gunicorn.pid
+
 db.sqlite3.*

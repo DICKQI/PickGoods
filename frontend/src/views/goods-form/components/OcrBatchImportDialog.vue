@@ -147,6 +147,7 @@ import type {
   OcrGoodsItem,
   OcrResult,
 } from '@/api/types'
+import { readApiErrorMessage } from '@/utils/apiError'
 
 type RowStatus = 'pending' | 'success' | 'merged' | 'duplicate' | 'failed'
 
@@ -323,7 +324,7 @@ async function submitRow(row: ImportRow, payload: GoodsInput) {
       return
     }
     row.status = 'failed'
-    row.errors = [data?.detail || err.message || '导入失败']
+    row.errors = [readApiErrorMessage(err, '导入失败')]
   }
 }
 

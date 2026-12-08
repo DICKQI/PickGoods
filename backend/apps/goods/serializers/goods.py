@@ -1,20 +1,30 @@
 """
 谷子（Goods）相关的序列化器
 """
-from urllib.parse import urlparse
-
 from rest_framework import serializers
 
 from apps.users.models import User as UserModel
 from ..models import Category, Character, Goods, GuziImage, IP, Theme
 from apps.location.models import StorageNode
 from core.permissions import is_admin
+from ..shop import (
+    SHOP_PLATFORMS,
+    SHOP_URL_MAX_LENGTH,
+    normalize_shop_name,
+    normalize_shop_platform,
+    normalize_shop_url,
+    shop_info_missing_platform,
+    validate_shop_consistency,
+)
 from ..utils import compress_image
 from .category import CategorySimpleSerializer
 from .character import CharacterSimpleSerializer
 from .fields import ImageUploadField
 from .ip import IPSimpleSerializer
 from .theme import ThemeSimpleSerializer
+
+
+_SHOP_FIELDS = frozenset({"shop_platform", "shop_name", "shop_url"})
 
 
 def _is_draft_status(value):
@@ -202,6 +212,35 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
     user = serializers.SerializerMethodField(read_only=True)
     location_path = serializers.SerializerMethodField()
     additional_photos = GuziImageSerializer(many=True, read_only=True)
+    # 店铺三字段显式声明：模型的 URLField 会让 DRF 自动生成 URLField，其
+    # Django URLValidator 先于自定义校验抛出英文 "Enter a valid URL."，
+    # 前端只能拿到不可读的字段错误。这里改用 CharField + 自有规则。
+    shop_platform = serializers.ChoiceField(
+        choices=SHOP_PLATFORMS,
+        required=False,
+        allow_blank=True,
+        # 可选字段不该因为 null 报错：前端清空下拉框时可能传 null。
+        allow_null=True,
+        help_text="店铺类型：taobao(淘宝)、xiaohongshu(小红书)、weidian(微店)",
+        error_messages={
+            "invalid_choice": "店铺类型必须是 taobao、xiaohongshu、weidian 之一",
+        },
+    )
+    shop_name = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        help_text="店铺名称",
+        error_messages={"max_length": "店铺名称不能超过 200 个字符"},
+    )
+    shop_url = serializers.CharField(
+        max_length=SHOP_URL_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        help_text="店铺链接，仅允许 http/https",
+        error_messages={"max_length": "店铺链接不能超过 500 个字符"},
+    )
 
     class Meta:
         model = Goods
@@ -252,15 +291,15 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
         self.fields["theme_id"].queryset = Theme.objects.filter(user=user)
         self.fields["location"].queryset = StorageNode.objects.filter(user=user)
 
+    def validate_shop_platform(self, value):
+        return normalize_shop_platform(value)
+
+    def validate_shop_name(self, value):
+        return normalize_shop_name(value)
+
     def validate_shop_url(self, value):
         """店铺链接只允许公开的 HTTP(S) 地址。"""
-        url = (value or "").strip()
-        if not url:
-            return None
-        parsed = urlparse(url)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-            raise serializers.ValidationError("店铺链接必须是 http 或 https URL")
-        return url
+        return normalize_shop_url(value)
 
     def validate_user_id(self, value):
         if self.instance is not None:
@@ -287,6 +326,44 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
             return obj.location.path_name or obj.location.name
         return None
 
+    def _validate_shop_fields(self, attrs, is_draft):
+        """店铺字段的跨字段校验。
+
+        格式与长度由各字段自己的 validate_* 负责；这里只做需要「新旧值合并后
+        才能判断」的两件事：
+
+        - 发布态：填了店铺名/链接就必须选店铺类型，且类型与链接不能明显冲突。
+        - 草稿：允许只填一半（草稿本就是半成品），但要保证已填的链接能解析，
+          这一条已经由 validate_shop_url 覆盖。
+
+        取值时「本次传入值优先，否则回落到实例现值」，保证 PATCH 只改其中一个
+        字段时仍能校验组合关系。
+        """
+        if is_draft:
+            return
+        # 只有本次请求真的动了店铺字段才做组合校验。否则改个名称/备注都会被
+        # 历史上「有店铺名却没有类型」的老数据绊住，用户无法修正其它字段。
+        if not _SHOP_FIELDS & attrs.keys():
+            return
+        instance = self.instance
+
+        def current(field, default):
+            if field in attrs:
+                return attrs[field]
+            if instance is not None:
+                return getattr(instance, field, default)
+            return default
+
+        shop_platform = current("shop_platform", "") or ""
+        shop_name = current("shop_name", "") or ""
+        shop_url = current("shop_url", "") or ""
+
+        if shop_info_missing_platform(shop_name, shop_url, shop_platform):
+            raise serializers.ValidationError(
+                {"shop_platform": "填写了店铺信息后必须选择店铺类型"}
+            )
+        validate_shop_consistency(shop_platform, shop_url)
+
     def validate(self, attrs):
         """
         保证创建时必填外键，更新时允许部分字段缺省。
@@ -295,6 +372,8 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
         incoming_status = attrs.get("status", current_status)
         request = self.context.get("request")
         is_draft = _is_draft_status(incoming_status)
+
+        self._validate_shop_fields(attrs, is_draft)
 
         required_fields = {
             "ip": "ip_id",

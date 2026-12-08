@@ -885,10 +885,10 @@ describe('GoodsForm mobile create wizard', () => {
       ip_id: 1,
       category_id: 100,
       status: 'draft',
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
     expect(vi.mocked(createGoods)).toHaveBeenCalledWith(expect.not.objectContaining({
       merge_strategy: 'auto',
-    }))
+    }), expect.anything())
   })
 
   it('renders desktop actions as an image card footer', async () => {
@@ -1002,7 +1002,7 @@ describe('GoodsForm mobile create wizard', () => {
       character_ids: [10],
       category_id: 100,
       merge_strategy: 'auto',
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
   })
 
   it('submits shop fields when creating goods', async () => {
@@ -1025,7 +1025,7 @@ describe('GoodsForm mobile create wizard', () => {
       shop_platform: 'taobao',
       shop_name: '十二月谷子店',
       shop_url: 'https://shop.taobao.com/example',
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
   })
 
   it('blocks publish when the shop url is not http(s)', async () => {
@@ -1228,7 +1228,7 @@ describe('GoodsForm mobile create wizard', () => {
     expect(vi.mocked(createGoods)).toHaveBeenCalledWith(expect.objectContaining({
       theme_id: 7,
       merge_strategy: 'auto',
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
     expect(vi.mocked(ElMessageBox.confirm)).toHaveBeenCalledWith(
       expect.stringContaining('主题模板'),
       expect.any(String),
@@ -1236,6 +1236,7 @@ describe('GoodsForm mobile create wizard', () => {
         showClose: false,
         closeOnClickModal: false,
         closeOnPressEscape: false,
+        closeOnHashChange: false,
         confirmButtonText: '创建模板',
         cancelButtonText: '不创建模板',
       }),
@@ -1459,7 +1460,7 @@ describe('GoodsForm mobile create wizard', () => {
 
     expect(vi.mocked(updateGoods)).toHaveBeenCalledWith('existing-id', expect.objectContaining({
       theme_id: 7,
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
     expect(vi.mocked(patchTheme)).toHaveBeenCalledWith(7, {
       description: 'Edited theme notes',
     })
@@ -1491,7 +1492,7 @@ describe('GoodsForm mobile create wizard', () => {
     expect(vi.mocked(updateGoods)).toHaveBeenCalledWith('existing-id', expect.objectContaining({
       theme_id: 7,
       status: 'draft',
-    }))
+    }), expect.objectContaining({ suppressGlobalError: true }))
     expect(vi.mocked(patchTheme)).toHaveBeenCalledWith(7, {
       description: 'Edited draft notes',
     })

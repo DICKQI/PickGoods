@@ -148,14 +148,14 @@ import { useMobilePullRefresh } from '@/composables/useMobilePullRefresh'
 import { useResponsiveDevice } from '@/composables/useResponsiveDevice'
 import MobilePullIndicator from '@/components/ui/MobilePullIndicator.vue'
 import type { Club } from '@/api/types'
+import { SHOP_PLATFORMS } from '@/utils/shopPlatforms'
 
-type PlatformKey = 'taobao_url' | 'xiaohongshu_url' | 'weidian_url'
-
-const platforms: Array<{ key: PlatformKey; label: string; logo: string }> = [
-  { key: 'taobao_url', label: '淘宝', logo: '/brand/taobao.png' },
-  { key: 'xiaohongshu_url', label: '小红书', logo: '/brand/xiaohongshu.png' },
-  { key: 'weidian_url', label: '微店', logo: '/brand/weidian.png' },
-]
+// 平台标签与 logo 只在 @/utils/shopPlatforms 维护一份
+const platforms = SHOP_PLATFORMS.map(platform => ({
+  key: platform.clubField,
+  label: platform.label,
+  logo: platform.logo,
+}))
 
 const router = useRouter()
 const { isMobile } = useResponsiveDevice()

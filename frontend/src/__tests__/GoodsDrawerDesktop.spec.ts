@@ -169,9 +169,10 @@ describe('GoodsDrawer desktop detail panel', () => {
     expect(text).toContain('x2')
     expect(text).toContain('卧室/A1柜/第三层')
     expect(text).toContain('店铺：December十二月 TB店')
-    expect(wrapper.find('.desktop-shop-link').attributes('href')).toBe('https://shop.taobao.com/example')
-    expect(wrapper.find('.desktop-shop-link').text()).toBe('December十二月 TB店')
-    expect(wrapper.find('.desktop-shop-logo').attributes('src')).toBe('/brand/taobao.png')
+    // 店铺行已抽成 GoodsShopRow，class 前缀统一为 goods-shop-*
+    expect(wrapper.find('.goods-shop-link').attributes('href')).toBe('https://shop.taobao.com/example')
+    expect(wrapper.find('.goods-shop-link').text()).toBe('December十二月 TB店')
+    expect(wrapper.find('.goods-shop-logo').attributes('src')).toBe('/brand/taobao.png')
     expect(text).not.toContain('收藏身份')
     expect(text).not.toContain('入手记录')
     expect(wrapper.findAll('.desktop-thumbnail')).toHaveLength(2)
@@ -194,8 +195,9 @@ describe('GoodsDrawer desktop detail panel', () => {
     const wrapper = await mountDrawer()
 
     expect(wrapper.text()).toContain('无链接小店')
-    expect(wrapper.find('.desktop-shop-link').exists()).toBe(false)
-    expect(wrapper.find('.desktop-shop-logo').attributes('src')).toBe('/brand/weidian.png')
+    expect(wrapper.find('.goods-shop-link').exists()).toBe(false)
+    expect(wrapper.find('.goods-shop-name').text()).toBe('无链接小店')
+    expect(wrapper.find('.goods-shop-logo').attributes('src')).toBe('/brand/weidian.png')
   })
 
   it('keeps additional photos under the desktop details and pages through many images', async () => {

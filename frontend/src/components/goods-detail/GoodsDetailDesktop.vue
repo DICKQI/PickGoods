@@ -76,21 +76,7 @@
           <div v-if="shopDisplay" class="desktop-summary-row desktop-shop-row">
             <dt>店铺</dt>
             <dd class="desktop-shop-value" :title="shopDisplay.name">
-              <img
-                v-if="shopDisplay.platform"
-                class="desktop-shop-logo"
-                :src="shopDisplay.platform.logo"
-                :alt="`${shopDisplay.platform.label} logo`"
-              />
-              <a
-                v-if="shopDisplay.url"
-                class="desktop-shop-link"
-                :href="shopDisplay.url"
-                target="_blank"
-                rel="noreferrer"
-                :aria-label="`${shopDisplay.name}（在新窗口打开）`"
-              >{{ shopDisplay.name }}</a>
-              <span v-else class="desktop-shop-name">{{ shopDisplay.name }}</span>
+              <GoodsShopRow :detail="detail" />
             </dd>
           </div>
         </dl>
@@ -240,6 +226,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { ArrowLeft, ArrowRight, Picture } from '@element-plus/icons-vue'
 import SquarePaddedImage from '@/components/SquarePaddedImage.vue'
+import GoodsShopRow from '@/components/goods-detail/GoodsShopRow.vue'
 import { getReadableMarqueeDuration } from '@/utils/readableMarquee'
 import { resolveShopDisplay } from '@/utils/shopPlatforms'
 import type { GoodsDetail, GoodsListItem } from '@/api/types'
@@ -822,26 +809,7 @@ onBeforeUnmount(() => {
 .desktop-shop-row dd {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.desktop-shop-logo {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  display: block;
-}
-
-.desktop-shop-link {
-  overflow: hidden;
-  color: var(--primary-gold-dark, #b8941f);
-  text-decoration: none;
-  text-overflow: ellipsis;
-}
-
-.desktop-shop-link:hover,
-.desktop-shop-link:focus-visible {
-  text-decoration: underline;
+  min-width: 0;
 }
 
 .desktop-stat-grid {
