@@ -158,7 +158,7 @@
           <el-descriptions-item label="归属用户">{{ selectedTheme.user?.username || '—' }}</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ formatDateTime(selectedTheme.created_at) }}</el-descriptions-item>
           <el-descriptions-item label="默认模板">
-            {{ selectedTheme.template?.name || '未配置' }}
+            {{ selectedTheme.template ? `已配置（${selectedTheme.template.ip?.name || 'IP未知'}）` : '未配置' }}
           </el-descriptions-item>
           <el-descriptions-item label="图片数量">{{ selectedTheme.images?.length || 0 }}</el-descriptions-item>
         </el-descriptions>

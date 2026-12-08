@@ -5,6 +5,12 @@ from django.db import models
 from .catalog import Category, Character, IP
 from .theme import Theme
 
+SHOP_PLATFORM_CHOICES = (
+    ("taobao", "淘宝"),
+    ("xiaohongshu", "小红书"),
+    ("weidian", "微店"),
+)
+
 
 class Goods(models.Model):
     """
@@ -91,6 +97,26 @@ class Goods(models.Model):
     is_official = models.BooleanField(
         default=True,
         verbose_name="是否官谷",
+    )
+    shop_platform = models.CharField(
+        max_length=20,
+        choices=SHOP_PLATFORM_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="店铺类型",
+    )
+    shop_name = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="店铺名称",
+    )
+    shop_url = models.URLField(
+        max_length=500,
+        null=True,
+        blank=True,
+        default=None,
+        verbose_name="店铺链接",
     )
 
     STATUS_CHOICES = (

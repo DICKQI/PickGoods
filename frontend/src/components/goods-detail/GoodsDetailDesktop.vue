@@ -73,6 +73,26 @@
             <dt>谷主</dt>
             <dd :title="detail.user.username">{{ detail.user.username }}</dd>
           </div>
+          <div v-if="shopDisplay" class="desktop-summary-row desktop-shop-row">
+            <dt>店铺</dt>
+            <dd class="desktop-shop-value" :title="shopDisplay.name">
+              <img
+                v-if="shopDisplay.platform"
+                class="desktop-shop-logo"
+                :src="shopDisplay.platform.logo"
+                :alt="`${shopDisplay.platform.label} logo`"
+              />
+              <a
+                v-if="shopDisplay.url"
+                class="desktop-shop-link"
+                :href="shopDisplay.url"
+                target="_blank"
+                rel="noreferrer"
+                :aria-label="`${shopDisplay.name}（在新窗口打开）`"
+              >{{ shopDisplay.name }}</a>
+              <span v-else class="desktop-shop-name">{{ shopDisplay.name }}</span>
+            </dd>
+          </div>
         </dl>
 
         <div class="desktop-stat-grid">
@@ -221,6 +241,7 @@ import type { ComponentPublicInstance } from 'vue'
 import { ArrowLeft, ArrowRight, Picture } from '@element-plus/icons-vue'
 import SquarePaddedImage from '@/components/SquarePaddedImage.vue'
 import { getReadableMarqueeDuration } from '@/utils/readableMarquee'
+import { resolveShopDisplay } from '@/utils/shopPlatforms'
 import type { GoodsDetail, GoodsListItem } from '@/api/types'
 
 const props = defineProps<{
@@ -248,6 +269,7 @@ let sameThemeNameResizeObserver: ResizeObserver | null = null
 const DESKTOP_SAME_THEME_NAME_SCROLL_GAP_PX = 18
 
 const locationText = computed(() => props.detail.location_path || '未收纳')
+const shopDisplay = computed(() => resolveShopDisplay(props.detail))
 const priceText = computed(() => (props.detail.price ? `¥ ${props.detail.price}` : '未记录'))
 const totalThumbnailPages = computed(() =>
   Math.max(1, Math.ceil(props.detail.additional_photos.length / thumbnailPageSize)),
@@ -795,6 +817,31 @@ onBeforeUnmount(() => {
 
 .desktop-summary-row .is-location {
   color: var(--primary-gold-dark, #b8941f);
+}
+
+.desktop-shop-row dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.desktop-shop-logo {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+}
+
+.desktop-shop-link {
+  overflow: hidden;
+  color: var(--primary-gold-dark, #b8941f);
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+.desktop-shop-link:hover,
+.desktop-shop-link:focus-visible {
+  text-decoration: underline;
 }
 
 .desktop-stat-grid {

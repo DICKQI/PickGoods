@@ -311,10 +311,7 @@ export interface ThemeImage {
 export interface ThemeTemplate {
   id: number
   theme: number
-  name: string
   ip: IP
-  characters: Character[]
-  purchase_date?: string | null
   is_official: boolean
   notes?: string | null
   created_at?: string
@@ -327,10 +324,7 @@ export interface ThemeTemplatePayload {
 }
 
 export interface ThemeTemplateInput {
-  name: string
   ip_id: number
-  character_ids: number[]
-  purchase_date?: string | null
   is_official: boolean
   notes?: string | null
 }
@@ -348,6 +342,9 @@ export interface Theme {
 
 // 谷子状态
 export type GoodsStatus = 'draft' | 'intended' | 'in_cabinet' | 'outdoor' | 'sold'
+
+// 谷子店铺平台
+export type ShopPlatform = 'taobao' | 'xiaohongshu' | 'weidian'
 
 // 补充图片
 export interface GuziImage {
@@ -389,6 +386,9 @@ export interface GoodsDetail extends GoodsListItem {
   price?: string | null
   purchase_date?: string | null
   is_official: boolean
+  shop_platform?: ShopPlatform | ''
+  shop_name?: string
+  shop_url?: string | null
   notes?: string | null
   created_at: string
   updated_at: string
@@ -800,6 +800,9 @@ export interface GoodsInput {
   price?: string | null
   purchase_date?: string | null
   is_official?: boolean
+  shop_platform?: ShopPlatform | ''
+  shop_name?: string
+  shop_url?: string | null
   notes?: string | null
   main_photo?: string | null
   /** 新建去重：auto=检测到重复时返回409，new=始终新建，merge=合并到候选 */

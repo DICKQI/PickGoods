@@ -73,11 +73,10 @@ class ThemeAdmin(admin.ModelAdmin):
 
 @admin.register(ThemeTemplate)
 class ThemeTemplateAdmin(admin.ModelAdmin):
-    list_display = ("id", "theme", "user", "name", "ip", "purchase_date", "is_official", "updated_at")
-    search_fields = ("theme__name", "name", "ip__name", "characters__name")
-    autocomplete_fields = ("theme", "user", "ip", "characters")
+    list_display = ("id", "theme", "user", "ip", "is_official", "updated_at")
+    search_fields = ("theme__name", "ip__name")
+    autocomplete_fields = ("theme", "user", "ip")
     readonly_fields = ("created_at", "updated_at")
-    filter_horizontal = ("characters",)
 
 
 @admin.register(GoodsCraft)

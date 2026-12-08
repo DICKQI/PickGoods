@@ -82,13 +82,6 @@ vi.mock('@/api/metadata', () => ({
     theme: _themeId,
     ...data,
     ip: { id: data.ip_id, name: '咒术回战' },
-    characters: data.character_ids.map((id: number) => ({
-      id,
-      name: id === 10 ? '五条悟' : '夏油杰',
-      ip: { id: data.ip_id, name: '咒术回战' },
-      avatar: null,
-      gender: 'other',
-    })),
   })),
   copyThemeImagesFromGoods: vi.fn(async () => ({ copied_count: 0 })),
 }))
@@ -347,13 +340,7 @@ const existingTemplatePayload: ThemeTemplatePayload = {
   template: {
     id: 1,
     theme: 7,
-    name: '模板谷子',
     ip: { id: 1, name: '咒术回战' },
-    characters: [
-      { id: 10, name: '五条悟', ip: { id: 1, name: '咒术回战' }, avatar: null, gender: 'other' },
-      { id: 11, name: '夏油杰', ip: { id: 1, name: '咒术回战' }, avatar: null, gender: 'other' },
-    ],
-    purchase_date: '2026-06-18',
     is_official: true,
     notes: '模板备注',
     created_at: '2026-06-18T00:00:00Z',
@@ -1018,6 +1005,86 @@ describe('GoodsForm mobile create wizard', () => {
     }))
   })
 
+  it('submits shop fields when creating goods', async () => {
+    const wrapper = await mountGoodsForm({
+      width: 1440,
+      height: 900,
+      maxTouchPoints: 0,
+    })
+    const vm = wrapper.vm as any
+    await fillRequiredBasicFields(wrapper)
+    vm.formData.shop_platform = 'taobao'
+    vm.formData.shop_name = '十二月谷子店'
+    vm.formData.shop_url = 'https://shop.taobao.com/example'
+    await nextTick()
+
+    await vm.submitByMode('publish')
+    await flushAsyncWork()
+
+    expect(vi.mocked(createGoods)).toHaveBeenCalledWith(expect.objectContaining({
+      shop_platform: 'taobao',
+      shop_name: '十二月谷子店',
+      shop_url: 'https://shop.taobao.com/example',
+    }))
+  })
+
+  it('blocks publish when the shop url is not http(s)', async () => {
+    const wrapper = await mountGoodsForm({
+      width: 1440,
+      height: 900,
+      maxTouchPoints: 0,
+    })
+    const vm = wrapper.vm as any
+    await fillRequiredBasicFields(wrapper)
+    vm.formData.shop_platform = 'taobao'
+    vm.formData.shop_name = '不安全店铺'
+    vm.formData.shop_url = 'javascript:alert(1)'
+    await nextTick()
+
+    await vm.submitByMode('publish')
+    await flushAsyncWork()
+
+    expect(vi.mocked(createGoods)).not.toHaveBeenCalled()
+  })
+
+  it('hydrates shop fields from goods detail when editing', async () => {
+    vi.mocked(getGoodsDetail).mockResolvedValueOnce({
+      id: 'shop-id',
+      name: '店铺谷子',
+      ip: { id: 1, name: '咒术回战' },
+      characters: [{ id: 10, name: '五条悟' }],
+      category: { id: 100, name: '吧唧' },
+      theme: null,
+      status: 'in_cabinet',
+      location: null,
+      location_path: '',
+      quantity: 1,
+      price: null,
+      purchase_date: '',
+      is_official: false,
+      shop_platform: 'weidian',
+      shop_name: '微店小店',
+      shop_url: 'https://weidian.com/item/1',
+      notes: '',
+      main_photo: '',
+      additional_photos: [],
+      created_at: '',
+      updated_at: '',
+    } as any)
+    const wrapper = await mountGoodsForm({
+      width: 1440,
+      height: 900,
+      maxTouchPoints: 0,
+      params: { id: 'existing-id' },
+    })
+    await flushAsyncWork()
+    const vm = wrapper.vm as any
+
+    expect(vm.formData.shop_platform).toBe('weidian')
+    expect(vm.formData.shop_name).toBe('微店小店')
+    expect(vm.formData.shop_url).toBe('https://weidian.com/item/1')
+  })
+
   it('auto-fills an empty goods name from one character, existing theme, and root category', async () => {
     const wrapper = await mountGoodsForm({
       width: 1440,
@@ -1165,13 +1232,16 @@ describe('GoodsForm mobile create wizard', () => {
     expect(vi.mocked(ElMessageBox.confirm)).toHaveBeenCalledWith(
       expect.stringContaining('主题模板'),
       expect.any(String),
-      expect.any(Object),
+      expect.objectContaining({
+        showClose: false,
+        closeOnClickModal: false,
+        closeOnPressEscape: false,
+        confirmButtonText: '创建模板',
+        cancelButtonText: '不创建模板',
+      }),
     )
     expect(vi.mocked(saveThemeTemplate)).toHaveBeenCalledWith(7, {
-      name: '新主题谷子',
       ip_id: 1,
-      character_ids: [10],
-      purchase_date: '2026-06-18',
       is_official: true,
       notes: '模板备注',
     })
@@ -1227,7 +1297,7 @@ describe('GoodsForm mobile create wizard', () => {
     const defaultVm = defaultWrapper.vm as any
     await fillRequiredBasicFields(defaultWrapper)
     defaultVm.formData.theme = '榛樿澶囨敞涓婚'
-    defaultVm.formData.notes = '店铺：\n工艺：\n画师：\n主题：'
+    defaultVm.formData.notes = '工艺：\n画师：\n主题：'
     await nextTick()
 
     await defaultVm.submitByMode('publish')
@@ -1394,10 +1464,7 @@ describe('GoodsForm mobile create wizard', () => {
       description: 'Edited theme notes',
     })
     expect(vi.mocked(saveThemeTemplate)).toHaveBeenCalledWith(7, {
-      name: 'Edited Goods',
       ip_id: 1,
-      character_ids: [10],
-      purchase_date: '2026-06-19',
       is_official: true,
       notes: 'Edited theme notes',
     })
@@ -1454,19 +1521,13 @@ describe('GoodsForm mobile create wizard', () => {
     expect(vm.formData.name).toBe('用户已填名称')
     expect(vm.formData.ip).toBe(1)
     expect(vm.formData.characters).toEqual([10])
-    expect(vm.formData.purchase_date).toBe('2026-06-18')
+    expect(vm.formData.purchase_date).toBe('')
     expect(vm.formData.is_official).toBe(true)
     expect(vm.formData.notes).toBe('模板备注')
   })
 
-  it('does not overwrite a template-provided name with the auto-generated name', async () => {
-    vi.mocked(getThemeTemplate).mockResolvedValue({
-      ...existingTemplatePayload,
-      template: {
-        ...existingTemplatePayload.template!,
-        name: '模板里的完整名称',
-      },
-    })
+  it('does not fill goods name or characters from a theme template', async () => {
+    vi.mocked(getThemeTemplate).mockResolvedValue(existingTemplatePayload)
     const wrapper = await mountGoodsForm({
       width: 1440,
       height: 900,
@@ -1474,14 +1535,16 @@ describe('GoodsForm mobile create wizard', () => {
     })
     const vm = wrapper.vm as any
     vm.formData.name = ''
+    vm.formData.characters = []
     await nextTick()
 
     await vm.handleThemeChange(7)
     await flushAsyncWork()
-    vm.formData.category = 200
-    await flushAsyncWork()
 
-    expect(vm.formData.name).toBe('模板里的完整名称')
+    expect(vm.formData.name).toBe('')
+    expect(vm.formData.characters).toEqual([])
+    expect(vm.formData.ip).toBe(1)
+    expect(vm.formData.purchase_date).toBe('')
   })
 
   it('can add selected theme images into the current additional photo queue', async () => {

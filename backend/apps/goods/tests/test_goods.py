@@ -736,6 +736,66 @@ class GoodsCRUDTestCase(TestCase):
         data = response.json()
         self.assertEqual(data["name"], "新谷子")
 
+    def test_create_goods_with_shop_fields(self):
+        payload = {
+            "name": "带店铺的谷子",
+            "ip_id": self.ip.id,
+            "category_id": self.category.id,
+            "character_ids": [self.character.id],
+            "shop_platform": "taobao",
+            "shop_name": "十二月谷子店",
+            "shop_url": "https://shop.taobao.com/example",
+        }
+        response = self.client.post('/api/goods/', payload, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, msg=getattr(response, "data", response.content))
+        data = response.json()
+        self.assertEqual(data["shop_platform"], "taobao")
+        self.assertEqual(data["shop_name"], "十二月谷子店")
+        self.assertEqual(data["shop_url"], "https://shop.taobao.com/example")
+        goods = Goods.objects.get(pk=data["id"])
+        self.assertEqual(goods.shop_platform, "taobao")
+        self.assertEqual(goods.shop_name, "十二月谷子店")
+        self.assertEqual(goods.shop_url, "https://shop.taobao.com/example")
+
+    def test_update_goods_shop_fields(self):
+        goods = Goods.objects.create(user=self.user, name='店铺待更新', ip=self.ip, category=self.category)
+        goods.characters.add(self.character)
+
+        response = self.client.patch(
+            f'/api/goods/{goods.id}/',
+            {
+                "shop_platform": "xiaohongshu",
+                "shop_name": "小红书手作店",
+                "shop_url": "https://www.xiaohongshu.com/user/profile/abc",
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=getattr(response, "data", response.content))
+        goods.refresh_from_db()
+        self.assertEqual(goods.shop_platform, "xiaohongshu")
+        self.assertEqual(goods.shop_name, "小红书手作店")
+        self.assertEqual(goods.shop_url, "https://www.xiaohongshu.com/user/profile/abc")
+
+    def test_rejects_invalid_shop_url(self):
+        for invalid_url in ("javascript:alert(1)", "ftp://shop.example.com/item"):
+            with self.subTest(url=invalid_url):
+                response = self.client.post(
+                    '/api/goods/',
+                    {
+                        "name": "非法店铺链接",
+                        "ip_id": self.ip.id,
+                        "category_id": self.category.id,
+                        "character_ids": [self.character.id],
+                        "shop_url": invalid_url,
+                    },
+                    format='json',
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("shop_url", response.json())
+
     def test_list_goods(self):
         """列出用户自己的商品"""
         Goods.objects.create(user=self.user, name='G1', ip=self.ip, category=self.category)
@@ -1053,10 +1113,7 @@ class ThemeTemplateAPITestCase(TestCase):
 
     def test_create_or_update_theme_template(self):
         payload = {
-            "name": "模板谷子名",
             "ip_id": self.ip.id,
-            "character_ids": [self.character.id],
-            "purchase_date": "2026-06-18",
             "is_official": True,
             "notes": "模板备注",
         }
@@ -1065,63 +1122,54 @@ class ThemeTemplateAPITestCase(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, msg=self._response_debug(response))
         data = response.json()
-        self.assertEqual(data["name"], "模板谷子名")
         self.assertEqual(data["ip"]["id"], self.ip.id)
-        self.assertEqual([item["id"] for item in data["characters"]], [self.character.id])
-        self.assertEqual(data["purchase_date"], "2026-06-18")
         self.assertTrue(data["is_official"])
         self.assertEqual(data["notes"], "模板备注")
+        self.assertNotIn("name", data)
+        self.assertNotIn("characters", data)
+        self.assertNotIn("purchase_date", data)
 
-        update_payload = {
-            **payload,
-            "name": "更新后的模板",
-            "character_ids": [self.character.id, self.partner.id],
-            "is_official": False,
-        }
-        response = self.client.post(f'/api/themes/{self.theme.id}/template/', update_payload, format='json')
+        response = self.client.post(
+            f'/api/themes/{self.theme.id}/template/',
+            {"ip_id": self.ip.id, "is_official": False, "notes": "更新后的模板"},
+            format='json',
+        )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, msg=self._response_debug(response))
         data = response.json()
-        self.assertEqual(data["name"], "更新后的模板")
-        self.assertEqual([item["id"] for item in data["characters"]], [self.character.id, self.partner.id])
         self.assertFalse(data["is_official"])
+        self.assertEqual(data["notes"], "更新后的模板")
+        self.assertNotIn("name", data)
 
-    def test_update_template_ip_without_new_characters_revalidates_existing_characters(self):
-        payload = {
-            "name": "模板谷子名",
-            "ip_id": self.ip.id,
-            "character_ids": [self.character.id],
-            "purchase_date": None,
-            "is_official": True,
-            "notes": "",
-        }
-        create_response = self.client.post(f'/api/themes/{self.theme.id}/template/', payload, format='json')
-        self.assertEqual(create_response.status_code, status.HTTP_200_OK, msg=self._response_debug(create_response))
+    def test_template_ignores_legacy_name_character_and_purchase_date_payload(self):
         other_ip = IP.objects.create(name='模板测试另一个IP', subject_type=4)
 
         response = self.client.post(
             f'/api/themes/{self.theme.id}/template/',
             {
-                "name": payload["name"],
+                "name": "旧客户端谷子名",
                 "ip_id": other_ip.id,
-                "purchase_date": None,
+                "character_ids": [self.character.id],
+                "purchase_date": "2026-06-18",
                 "is_official": True,
-                "notes": "",
+                "notes": "兼容备注",
             },
             format='json',
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("character_ids", response.json())
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=self._response_debug(response))
+        data = response.json()
+        self.assertEqual(data["ip"]["id"], other_ip.id)
+        self.assertEqual(data["notes"], "兼容备注")
+        self.assertNotIn("name", data)
+        self.assertNotIn("characters", data)
+        self.assertNotIn("purchase_date", data)
 
     def test_get_theme_template_returns_template_and_images(self):
         self.client.post(
             f'/api/themes/{self.theme.id}/template/',
             {
-                "name": "读取模板",
                 "ip_id": self.ip.id,
-                "character_ids": [self.character.id],
-                "purchase_date": "2026-06-18",
                 "is_official": True,
                 "notes": "",
             },
@@ -1133,16 +1181,14 @@ class ThemeTemplateAPITestCase(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, msg=self._response_debug(response))
         data = response.json()
-        self.assertEqual(data["template"]["name"], "读取模板")
+        self.assertEqual(data["template"]["ip"]["id"], self.ip.id)
+        self.assertNotIn("name", data["template"])
         self.assertEqual(len(data["images"]), 1)
         self.assertEqual(data["images"][0]["label"], "海报")
 
     def test_normal_user_cannot_access_other_users_theme_template(self):
         payload = {
-            "name": "越权模板",
             "ip_id": self.ip.id,
-            "character_ids": [self.character.id],
-            "purchase_date": None,
             "is_official": False,
             "notes": "",
         }

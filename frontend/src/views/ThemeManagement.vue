@@ -874,7 +874,7 @@ const handleRefresh = () => fetchThemeList(true)
 const handleAdd = () => {
   isEdit.value = false
   editingId.value = null
-  formData.value = { name: '', description: '店铺：\n工艺：\n画师：\n主题：' }
+  formData.value = { name: '', description: '工艺：\n画师：\n主题：' }
   existingThemeImages.value = []
   newThemePhotoFiles.value = []
   dialogVisible.value = true

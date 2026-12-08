@@ -123,6 +123,9 @@
 | `price`        | Decimal(10,2，可空)          | 购入单价                                                             |
 | `purchase_date`| Date，可空                   | 入手日期                                                             |
 | `is_official`  | Boolean                      | 是否官谷，默认 `true`                                               |
+| `shop_platform` | Char(20)，可空                | 店铺类型：`taobao`(淘宝)、`xiaohongshu`(小红书)、`weidian`(微店) |
+| `shop_name`    | Char(200)，可空               | 店铺名称                                                             |
+| `shop_url`     | URL(500)，可空                | 店铺链接，仅允许 `http`/`https`                                      |
 | `status`       | Char(20)                     | 状态：`draft`(草稿)、`in_cabinet`(在馆)、`outdoor`(出街中)、`sold`(已售出)        |
 | `notes`        | Text，可空                   | 备注，如：瑕疵说明、购入渠道等                                      |
 | `created_at`   | DateTime                     | 创建时间                                                             |
@@ -3643,7 +3646,7 @@ gender: female
 - **URL**：`GET /api/themes/{id}/template/`（读取）
 - **URL**：`POST /api/themes/{id}/template/`（创建/更新）
 - **说明**：
-  - 为主题配置新建谷子时的默认值模板（IP、角色、名称、入手日期、是否官谷、备注）。
+  - 为主题配置新建谷子时的默认值模板（IP、是否官谷、备注）。模板不再保存谷子名称、角色和入手日期。
   - 该模板与主题为一对一关系，用于批量录入同一主题的谷子时自动填充常用字段。
   - `GET` 返回当前模板数据（如未设置则 `template` 字段为 `null`）及该主题的所有图片。
   - `POST` 创建或更新模板（upsert 语义）。
@@ -3661,12 +3664,8 @@ gender: female
   "template": {
     "id": 1,
     "theme": 1,
-    "name": "默认商品名",
     "ip": { "id": 1, "name": "原神", "subject_type": 4 },
     "ip_id": 1,
-    "characters": [ { "id": 42, "name": "荧", "ip": { "id": 1, "name": "原神", "subject_type": 4 }, "avatar": null, "gender": "female" } ],
-    "character_ids": [42],
-    "purchase_date": null,
     "is_official": true,
     "notes": null,
     "created_at": "2025-06-01T00:00:00Z",
@@ -3685,9 +3684,6 @@ gender: female
 ```json
 {
   "ip_id": 1,
-  "name": "默认商品名",
-  "character_ids": [42],
-  "purchase_date": null,
   "is_official": true,
   "notes": null
 }
@@ -3696,9 +3692,6 @@ gender: female
 | 字段名 | 类型 | 必填 | 说明 |
 | ------ | ---- | ---- | ---- |
 | `ip_id` | integer | 是 | 默认 IP 作品 ID |
-| `name` | string | 是 | 默认商品名称 |
-| `character_ids` | array[int] | 否 | 默认关联角色 ID 数组 |
-| `purchase_date` | string(date) | 否 | 默认入手日期 |
 | `is_official` | boolean | 否 | 是否官谷 |
 | `notes` | string | 否 | 默认备注 |
 
@@ -3706,7 +3699,7 @@ gender: female
 
 返回更新后的模板数据（同 GET 响应中的 `template` 对象）。
 
-> 注意：如果同时提供了 `ip_id` 和 `character_ids`，后端会校验所有角色是否属于该 IP，不匹配则返回验证错误。
+> 注意：模板只保存 IP、是否官谷和备注；历史客户端如果仍传入 `name`、`character_ids`、`purchase_date`，后端会忽略这些字段。
 
 ---
 

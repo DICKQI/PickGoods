@@ -1,6 +1,6 @@
 from django.db import models
 
-from .catalog import Character, IP
+from .catalog import IP
 
 
 class Theme(models.Model):
@@ -21,7 +21,6 @@ class Theme(models.Model):
         verbose_name="所属用户",
     )
     DESCRIPTION_DEFAULT = (
-        "店铺：\n"
         "工艺：\n"
         "画师：\n"
         "主题："
@@ -109,26 +108,11 @@ class ThemeTemplate(models.Model):
         db_index=True,
         verbose_name="所属用户",
     )
-    name = models.CharField(
-        max_length=200,
-        verbose_name="谷子名称",
-    )
     ip = models.ForeignKey(
         IP,
         on_delete=models.PROTECT,
         related_name="theme_templates",
         verbose_name="IP作品",
-    )
-    characters = models.ManyToManyField(
-        Character,
-        related_name="theme_templates",
-        blank=True,
-        verbose_name="角色",
-    )
-    purchase_date = models.DateField(
-        null=True,
-        blank=True,
-        verbose_name="入手日期",
     )
     is_official = models.BooleanField(
         default=False,

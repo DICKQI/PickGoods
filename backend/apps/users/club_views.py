@@ -190,12 +190,11 @@ def _copy_theme_for_user(source_theme: Theme, user):
         copied.image.save(image.image.name.rsplit("/", 1)[-1], ContentFile(image.image.read()), save=True)
     source_template = getattr(source_theme, "template", None)
     if source_template:
-        template = ThemeTemplate.objects.create(
-            theme=theme, user=user, name=source_template.name, ip=source_template.ip,
-            purchase_date=source_template.purchase_date, is_official=source_template.is_official,
+        ThemeTemplate.objects.create(
+            theme=theme, user=user, ip=source_template.ip,
+            is_official=source_template.is_official,
             notes=source_template.notes,
         )
-        template.characters.set(source_template.characters.all())
     return theme
 
 
@@ -856,7 +855,7 @@ class ClubGoodsImportView(viewsets.ViewSet):
                     "characters",
                     "additional_photos",
                     "theme__images",
-                    "theme__template__characters",
+                    "theme__template",
                 ),
                 pk=goods_id,
                 club__user__account_type=User.ACCOUNT_TYPE_CLUB,

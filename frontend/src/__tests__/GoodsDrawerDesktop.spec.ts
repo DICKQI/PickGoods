@@ -19,6 +19,9 @@ const { mockFetchGoodsDetail, desktopDetail } = vi.hoisted(() => {
     is_official: false,
     price: '68.00',
     purchase_date: '2026-05-31',
+    shop_platform: 'taobao',
+    shop_name: 'December十二月 TB店',
+    shop_url: 'https://shop.taobao.com/example',
     notes: '店铺：December十二月 TB店\n工艺：星幻磨砂覆膜',
     location: 12,
     location_path: '卧室/A1柜/第三层',
@@ -166,6 +169,9 @@ describe('GoodsDrawer desktop detail panel', () => {
     expect(text).toContain('x2')
     expect(text).toContain('卧室/A1柜/第三层')
     expect(text).toContain('店铺：December十二月 TB店')
+    expect(wrapper.find('.desktop-shop-link').attributes('href')).toBe('https://shop.taobao.com/example')
+    expect(wrapper.find('.desktop-shop-link').text()).toBe('December十二月 TB店')
+    expect(wrapper.find('.desktop-shop-logo').attributes('src')).toBe('/brand/taobao.png')
     expect(text).not.toContain('收藏身份')
     expect(text).not.toContain('入手记录')
     expect(wrapper.findAll('.desktop-thumbnail')).toHaveLength(2)
@@ -176,6 +182,20 @@ describe('GoodsDrawer desktop detail panel', () => {
     expect(wrapper.find('.desktop-summary-row .desktop-theme-chip').exists()).toBe(false)
     expect(wrapper.find('.desktop-summary-row .is-location').exists()).toBe(false)
     expect(wrapper.find('.desktop-stat-value[title="卧室/A1柜/第三层"]').exists()).toBe(true)
+  })
+
+  it('renders the shop name without a link when the shop url is missing', async () => {
+    mockFetchGoodsDetail.mockResolvedValueOnce({
+      ...desktopDetail,
+      shop_platform: 'weidian',
+      shop_name: '无链接小店',
+      shop_url: null,
+    })
+    const wrapper = await mountDrawer()
+
+    expect(wrapper.text()).toContain('无链接小店')
+    expect(wrapper.find('.desktop-shop-link').exists()).toBe(false)
+    expect(wrapper.find('.desktop-shop-logo').attributes('src')).toBe('/brand/weidian.png')
   })
 
   it('keeps additional photos under the desktop details and pages through many images', async () => {

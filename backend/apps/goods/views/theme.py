@@ -60,7 +60,7 @@ class ThemeViewSet(viewsets.ModelViewSet):
             "delete_theme_image",
             "delete_theme_images",
         ):
-            qs = qs.prefetch_related("images", "template__characters__ip")
+            qs = qs.prefetch_related("images", "template__ip")
         return qs
 
     def get_serializer_class(self):
@@ -171,7 +171,6 @@ class ThemeViewSet(viewsets.ModelViewSet):
                 summary=f"更新主题 {instance.name} 的默认模板",
                 changes={
                     "template_id": template_instance.pk,
-                    "name": template_instance.name,
                     "ip_id": template_instance.ip_id,
                 },
             )

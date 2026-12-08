@@ -6,9 +6,8 @@ from rest_framework import serializers
 from apps.users.models import User as UserModel
 from core.permissions import is_admin
 
-from ..models import Character, IP, Theme, ThemeImage, ThemeTemplate
+from ..models import IP, Theme, ThemeImage, ThemeTemplate
 from ..utils import compress_image
-from .character import CharacterSimpleSerializer
 from .ip import IPSimpleSerializer
 
 
@@ -55,58 +54,20 @@ class ThemeTemplateSerializer(serializers.ModelSerializer):
         source="ip",
         write_only=True,
     )
-    characters = CharacterSimpleSerializer(many=True, read_only=True)
-    character_ids = serializers.PrimaryKeyRelatedField(
-        queryset=Character.objects.all(),
-        many=True,
-        source="characters",
-        write_only=True,
-        required=False,
-    )
 
     class Meta:
         model = ThemeTemplate
         fields = (
             "id",
             "theme",
-            "name",
             "ip",
             "ip_id",
-            "characters",
-            "character_ids",
-            "purchase_date",
             "is_official",
             "notes",
             "created_at",
             "updated_at",
         )
         read_only_fields = ("id", "theme", "created_at", "updated_at")
-
-    def validate(self, attrs):
-        ip = attrs.get("ip") or getattr(self.instance, "ip", None)
-        characters = attrs.get("characters")
-        if characters is None and self.instance is not None:
-            characters = list(self.instance.characters.all())
-        if ip is not None and characters is not None:
-            invalid = [character.id for character in characters if character.ip_id != ip.id]
-            if invalid:
-                raise serializers.ValidationError(
-                    {"character_ids": f"角色不属于所选 IP: {invalid}"}
-                )
-        return attrs
-
-    def create(self, validated_data):
-        characters = validated_data.pop("characters", [])
-        instance = super().create(validated_data)
-        instance.characters.set(characters)
-        return instance
-
-    def update(self, instance, validated_data):
-        characters = validated_data.pop("characters", None)
-        instance = super().update(instance, validated_data)
-        if characters is not None:
-            instance.characters.set(characters)
-        return instance
 
 
 class ThemeTemplatePayloadSerializer(serializers.Serializer):

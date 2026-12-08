@@ -3,7 +3,7 @@ import { applyCraftToNotes } from '@/views/goods-form/craftNotes'
 
 describe('applyCraftToNotes', () => {
   it('generates the default notes template when notes are blank', () => {
-    expect(applyCraftToNotes('', '烫金')).toBe('店铺：\n工艺：烫金\n画师：\n主题：')
+    expect(applyCraftToNotes('', '烫金')).toBe('工艺：烫金\n画师：\n主题：')
   })
 
   it('replaces an existing full-width craft line', () => {

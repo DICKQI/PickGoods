@@ -1,6 +1,8 @@
 """
 谷子（Goods）相关的序列化器
 """
+from urllib.parse import urlparse
+
 from rest_framework import serializers
 
 from apps.users.models import User as UserModel
@@ -225,6 +227,9 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
             "price",
             "purchase_date",
             "is_official",
+            "shop_platform",
+            "shop_name",
+            "shop_url",
             "status",
             "notes",
             "created_at",
@@ -246,6 +251,16 @@ class GoodsDetailSerializer(serializers.ModelSerializer):
         # 私有外键只允许指向当前用户的数据，避免越权关联
         self.fields["theme_id"].queryset = Theme.objects.filter(user=user)
         self.fields["location"].queryset = StorageNode.objects.filter(user=user)
+
+    def validate_shop_url(self, value):
+        """店铺链接只允许公开的 HTTP(S) 地址。"""
+        url = (value or "").strip()
+        if not url:
+            return None
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise serializers.ValidationError("店铺链接必须是 http 或 https URL")
+        return url
 
     def validate_user_id(self, value):
         if self.instance is not None:

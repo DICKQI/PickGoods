@@ -1,4 +1,4 @@
-export const DEFAULT_CRAFT_NOTES_TEMPLATE = '店铺：\n工艺：\n画师：\n主题：'
+export const DEFAULT_CRAFT_NOTES_TEMPLATE = '工艺：\n画师：\n主题：'
 
 const CRAFT_LINE_PATTERN = /^\s*工艺\s*[：:]/
 

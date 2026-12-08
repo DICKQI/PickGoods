@@ -228,6 +228,30 @@
               <p class="form-section-subtitle form-section-header-copy">店铺、工艺、画师这些小细节，也一起收进档案吧~</p>
             </div>
           </div>
+          <el-row :gutter="20" class="shop-field-row">
+            <el-col :xs="24" :sm="8">
+              <el-form-item label="店铺类型" prop="shop_platform">
+                <el-select v-model="formData.shop_platform" placeholder="选择店铺类型" clearable style="width: 100%">
+                  <el-option v-for="platform in SHOP_PLATFORMS" :key="platform.value" :label="platform.label" :value="platform.value">
+                    <span class="shop-platform-option">
+                      <img :src="platform.logo" :alt="`${platform.label} logo`" class="shop-platform-option__logo" />
+                      {{ platform.label }}
+                    </span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="8">
+              <el-form-item label="店铺名称" prop="shop_name">
+                <el-input v-model="formData.shop_name" maxlength="200" placeholder="填写店铺名称" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="8">
+              <el-form-item label="店铺链接" prop="shop_url">
+                <el-input v-model="formData.shop_url" clearable :placeholder="shopUrlPlaceholder" />
+              </el-form-item>
+            </el-col>
+          </el-row>
           <el-row :gutter="20">
             <el-col :xs="24">
               <el-form-item label="谷子工艺">
@@ -646,7 +670,7 @@ import { useLocationStore } from '@/stores/location'
 import { createGoods, updateGoods, uploadMainPhoto, recognizeOrderImage } from '@/api/goods'
 import { getAdminUsers } from '@/api/admin'
 import { copyThemeImagesFromGoods, getGoodsCraftList, getThemeTemplate, patchTheme, saveThemeTemplate } from '@/api/metadata'
-import type { AdminUser, GoodsCraft, GoodsCreateResponse, GoodsDetail, GoodsInput, GoodsStatus, OcrResult, ThemeImage, ThemeTemplatePayload } from '@/api/types'
+import type { AdminUser, GoodsCraft, GoodsCreateResponse, GoodsDetail, GoodsInput, GoodsStatus, OcrResult, ShopPlatform, ThemeImage, ThemeTemplatePayload } from '@/api/types'
 
 import ImageCropper from '@/views/goods-form/components/ImageCropper.vue'
 import OcrBatchImportDialog from '@/views/goods-form/components/OcrBatchImportDialog.vue'
@@ -667,6 +691,7 @@ import { useGoodsEditNavigation } from '@/composables/useGoodsEditNavigation'
 import { useGoodsDetailStore } from '@/stores/goodsDetail'
 import { getCurrentBaseURL } from '@/utils/request'
 import { ipLabel } from '@/utils/ip'
+import { SHOP_PLATFORMS, isSafeShopUrl } from '@/utils/shopPlatforms'
 import { getClubs, getClubGoods, getClubGoodsImportTemplate, importClubGoods } from '@/api/clubs'
 import type { Club, ClubGoodsListItem, ClubImportTemplate } from '@/api/types'
 import { useClubImportQueueStore, type ClubImportQueueItem } from '@/stores/clubImportQueue'
@@ -733,8 +758,16 @@ const formData = ref({
   price: undefined as number | undefined,
   purchase_date: '',
   is_official: false,
+  shop_platform: '' as ShopPlatform | '',
+  shop_name: '',
+  shop_url: '',
   notes: '',
   main_photo: '',
+})
+
+const shopUrlPlaceholder = computed(() => {
+  const platform = SHOP_PLATFORMS.find(item => item.value === formData.value.shop_platform)
+  return platform ? `https://${platform.host}/...` : '填写店铺链接（可选）'
 })
 
 const clubImportVisible = ref(false)
@@ -857,6 +890,9 @@ const applyClubImportTemplate = (template: ClubImportTemplate) => {
     purchase_date: template.defaults.purchase_date || '',
     notes: template.defaults.notes,
     is_official: template.defaults.is_official,
+    shop_platform: '',
+    shop_name: '',
+    shop_url: '',
     main_photo: template.source.main_photo || '',
   }
   additionalPhotos.resetNewPhotos()
@@ -959,6 +995,21 @@ const rules: FormRules = {
   characters: [{ required: true, message: '请至少选择一个角色', trigger: 'change' }, { type: 'array', min: 1, message: '请至少选择一个角色', trigger: 'change' }],
   category: [{ required: true, message: '请选择品类', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }],
+  shop_platform: [{
+    validator: (_rule, value, callback) => {
+      const hasShopInfo = Boolean(formData.value.shop_name?.trim() || formData.value.shop_url?.trim())
+      if (hasShopInfo && !value) callback(new Error('请选择店铺类型'))
+      else callback()
+    },
+    trigger: 'change',
+  }],
+  shop_url: [{
+    validator: (_rule, value, callback) => {
+      if (!value || isSafeShopUrl(value)) callback()
+      else callback(new Error('店铺链接需以 http:// 或 https:// 开头'))
+    },
+    trigger: 'blur',
+  }],
 }
 
 // ── Composables ──
@@ -1043,7 +1094,7 @@ const handleExistingPhotoLabelChange = (photo: AdditionalPhotoItem) => {
   void handlePhotoLabelChange(photo as ExistingPhoto)
 }
 
-const DEFAULT_NOTES_TEMPLATE = '店铺：\n工艺：\n画师：\n主题：'
+const DEFAULT_NOTES_TEMPLATE = '工艺：\n画师：\n主题：'
 const activeThemeTemplatePayload = ref<ThemeTemplatePayload | null>(null)
 const themeImagePickerVisible = ref(false)
 const selectedThemeImageIds = ref<number[]>([])
@@ -1183,15 +1234,8 @@ const applyThemeTemplateDefaults = (payload: ThemeTemplatePayload) => {
   if (!template) return
   const fd = formData.value
 
-  if (isBlankTemplateField(fd.name) && template.name) setGoodsName(template.name, 'external')
   if (isBlankTemplateField(fd.ip) && template.ip?.id) {
     fd.ip = template.ip.id
-  }
-  if (isBlankTemplateField(fd.characters) && template.characters?.length) {
-    fd.characters = template.characters.map(character => character.id)
-  }
-  if (isBlankTemplateField(fd.purchase_date) && template.purchase_date) {
-    fd.purchase_date = template.purchase_date
   }
   if (!isOfficialTouched.value) {
     fd.is_official = template.is_official
@@ -1244,24 +1288,28 @@ const handleThemeChange = async (value: number | string | null) => {
 const handleThemeSelectionChange = handleThemeChange
 
 const buildThemeTemplatePayload = () => ({
-  name: formData.value.name,
   ip_id: formData.value.ip!,
-  character_ids: [...formData.value.characters],
-  purchase_date: formData.value.purchase_date || null,
   is_official: formData.value.is_official,
   notes: formData.value.notes || null,
 })
 
 const promptAndCreateThemeTemplate = async (goodsIdValue: string, themeId: number | null | undefined) => {
   if (!themeId || !wasThemeCreatedInCurrentFlow(themeId)) return
-  if (!formData.value.ip || formData.value.characters.length === 0 || !formData.value.name.trim()) return
+  if (!formData.value.ip) return
 
   try {
-    await ElMessageBox.confirm('要基于当前填写内容创建主题模板吗？下次选择该主题时会自动填充空白字段。', '创建主题模板', {
-      type: 'info',
-      confirmButtonText: '创建模板',
-      cancelButtonText: '暂不创建',
-    })
+    await ElMessageBox.confirm(
+      '要基于当前填写内容创建主题模板吗？下次选择该主题时会自动填充 IP、官谷和备注，不会填入名称、角色和入手日期。',
+      '创建主题模板',
+      {
+        type: 'warning',
+        confirmButtonText: '创建模板',
+        cancelButtonText: '不创建模板',
+        showClose: false,
+        closeOnClickModal: false,
+        closeOnPressEscape: false,
+      },
+    )
   } catch {
     return
   }
@@ -1527,6 +1575,9 @@ const applyGoodsDetail = (data: GoodsDetail) => {
     price: data.price ? parseFloat(data.price) : undefined,
     purchase_date: data.purchase_date || '',
     is_official: data.is_official,
+    shop_platform: (data.shop_platform || '') as ShopPlatform | '',
+    shop_name: data.shop_name || '',
+    shop_url: data.shop_url || '',
     notes: data.notes || '',
     main_photo: data.main_photo || '',
   }
@@ -1904,6 +1955,19 @@ const runDraftValidation = () => {
   return true
 }
 
+const validateShopInput = (mode: 'draft' | 'publish') => {
+  const shopUrl = (formData.value.shop_url || '').trim()
+  if (shopUrl && !isSafeShopUrl(shopUrl)) {
+    ElMessage.warning('店铺链接需以 http:// 或 https:// 开头')
+    return false
+  }
+  if (mode === 'publish' && !formData.value.shop_platform && ((formData.value.shop_name || '').trim() || shopUrl)) {
+    ElMessage.warning('请选择店铺类型')
+    return false
+  }
+  return true
+}
+
 const buildSubmitData = async (mode: 'draft' | 'publish'): Promise<GoodsInput> => {
   const themeId = await ensureThemeCreated()
   const restForm = {
@@ -1917,6 +1981,9 @@ const buildSubmitData = async (mode: 'draft' | 'publish'): Promise<GoodsInput> =
     price: formData.value.price,
     purchase_date: formData.value.purchase_date,
     is_official: formData.value.is_official,
+    shop_platform: (formData.value.shop_platform || '') as ShopPlatform | '',
+    shop_name: formData.value.shop_name.trim(),
+    shop_url: formData.value.shop_url.trim() || null,
     notes: formData.value.notes,
   }
   const effectiveStatus: GoodsStatus = mode === 'draft' ? 'draft' : (restForm.status === 'draft' ? 'in_cabinet' : restForm.status)
@@ -1938,7 +2005,10 @@ const submitByMode = async (mode: 'draft' | 'publish') => {
   if (mode === 'publish') {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) return
-  } else if (!runDraftValidation()) return
+  } else if (!runDraftValidation()) {
+    return
+  }
+  if (!validateShopInput(mode)) return
 
   submitting.value = true
   let submitData: GoodsInput | null = null
@@ -2056,6 +2126,9 @@ const resetForNewGoods = () => {
     price: undefined,
     purchase_date: '',
     is_official: false,
+    shop_platform: '' as ShopPlatform | '',
+    shop_name: '',
+    shop_url: '',
     notes: DEFAULT_NOTES_TEMPLATE,
     main_photo: '',
   }
@@ -2407,6 +2480,22 @@ onUnmounted(() => {
   color: #909399;
   font-size: 12px;
   line-height: 1.45;
+}
+.shop-platform-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.shop-platform-option__logo {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex: none;
+}
+@media (max-width: 768px) {
+  .shop-field-row :deep(.el-col) {
+    margin-bottom: 2px;
+  }
 }
 .goods-form--desktop-workbench .form-section--images {
   overflow: hidden;
