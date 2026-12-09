@@ -260,7 +260,7 @@
           </el-row>
           <el-row :gutter="20">
             <el-col :xs="24">
-              <el-form-item label="谷子工艺">
+              <el-form-item label="谷子工艺" class="shop-craft-item">
                 <el-select
                   v-model="selectedGoodsCraftId"
                   :loading="goodsCraftLoading"
@@ -2497,6 +2497,20 @@ onUnmounted(() => {
 .goods-form--desktop-workbench .meta-field-grid :deep(.el-form-item) {
   margin-bottom: 0;
 }
+/* 店铺三列与 meta-field-grid 同理：用栅格 row-gap 管间距。
+   :last-child 归零会命中三个 el-col 内的唯一 el-form-item，行距会塌成 0 */
+.goods-form .shop-field-row {
+  row-gap: 18px;
+  /* 店铺行与下方「工艺/备注」分属两个 el-row，行间默认无间距，
+     不加这句「谷子工艺」的 label 会直接贴住店铺输入框底边 */
+  margin-bottom: 18px;
+}
+.goods-form .shop-field-row :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+.goods-form .form-section--notes .shop-craft-item {
+  margin-bottom: 20px;
+}
 .goods-form :deep(.el-input__wrapper), .goods-form :deep(.el-textarea__inner), .goods-form :deep(.el-select .el-input__wrapper), .goods-form :deep(.el-input-number__decrease), .goods-form :deep(.el-input-number__increase), .goods-form :deep(.el-date-editor.el-input__wrapper), .goods-form :deep(.el-date-editor.el-input) { border-radius: 10px; border-color: #e5e5e5; background-color: #ffffff; transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease; }
 .goods-form :deep(.el-input__wrapper:hover), .goods-form :deep(.el-textarea__inner:hover), .goods-form :deep(.el-select .el-input__wrapper:hover), .goods-form :deep(.el-date-editor.el-input__wrapper:hover) { border-color: #d0d0d7; box-shadow: 0 0 0 1px rgba(208,208,215,0.3); }
 .goods-form :deep(.el-input.is-focus .el-input__wrapper), .goods-form :deep(.el-select .el-input.is-focus .el-input__wrapper), .goods-form :deep(.el-textarea__inner:focus), .goods-form :deep(.el-date-editor.el-input__wrapper.is-active) { border-color: var(--primary-gold); box-shadow: 0 0 0 1px rgba(195,160,80,0.35), 0 10px 18px rgba(0,0,0,0.06); }
@@ -2553,11 +2567,6 @@ onUnmounted(() => {
   height: 18px;
   display: block;
   flex: none;
-}
-@media (max-width: 768px) {
-  .shop-field-row :deep(.el-col) {
-    margin-bottom: 2px;
-  }
 }
 .goods-form--desktop-workbench .form-section--images {
   overflow: hidden;
