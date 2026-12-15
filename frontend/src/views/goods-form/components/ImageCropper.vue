@@ -43,11 +43,15 @@
           :confirming="confirming"
           :ready="sourceReady"
           :comparing="comparingOriginal"
+          :cutting-out="autoCutoutBusy"
+          :has-auto-cutout="hasAutoCutout"
           @undo="handleUndo"
           @redo="handleRedo"
           @reset="handleReset"
           @cancel="handleCancel"
           @confirm="handleConfirm"
+          @auto-cutout="runAutoCutout"
+          @undo-auto-cutout="undoAutoCutout"
           @compare-start="comparingOriginal = true"
           @compare-stop="comparingOriginal = false"
         />
@@ -60,7 +64,7 @@
     >
       <ImageEditToolRail
         :active-tool="activeTool"
-        :disabled="!sourceReady"
+        :disabled="!sourceReady || autoCutoutBusy"
         @change="handleToolChange"
       />
 
@@ -89,20 +93,41 @@
             <vue-picture-cropper
               v-show="!comparingOriginal"
               ref="pictureCropperRef"
-              :key="`cropper-${selectedAspectRatio}`"
+              :key="`cropper-${sourceVersion}-${selectedAspectRatio}`"
               :img="sourceUrl"
               :options="cropperOptions"
               :style="cropperStyle"
             />
             <img
               v-if="comparingOriginal"
-              :src="sourceUrl"
+              :src="originalSourceUrl"
               class="original-image"
               alt="编辑前原图"
             />
           </div>
 
           <div v-if="comparingOriginal" class="compare-badge">原图</div>
+          <div
+            v-if="autoCutoutBusy || autoCutoutError || autoCutoutResult"
+            v-show="!comparingOriginal"
+            class="auto-cutout-banner"
+            :class="{
+              'is-error': Boolean(autoCutoutError),
+              'is-review': autoCutoutResult?.status === 'review',
+              'is-success': autoCutoutResult?.status === 'accepted',
+            }"
+            role="status"
+            aria-live="polite"
+          >
+            <el-icon v-if="autoCutoutBusy" class="is-loading"><Loading /></el-icon>
+            <el-icon v-else-if="autoCutoutError"><WarningFilled /></el-icon>
+            <div class="auto-cutout-banner__copy">
+              <strong>{{ autoCutoutTitle }}</strong>
+              <span>{{ autoCutoutDetail }}</span>
+            </div>
+            <el-button v-if="autoCutoutBusy" text @click="cancelAutoCutout">取消</el-button>
+            <el-button v-else-if="autoCutoutError" text @click="runAutoCutout">重试</el-button>
+          </div>
           <div v-if="!sourceReady && !sourceError" class="canvas-loading">
             <el-icon class="is-loading"><Loading /></el-icon>
             <span>正在载入图片...</span>
@@ -164,7 +189,7 @@
             :polygon-sides="polygonSides"
             :polygon-rotation="polygonRotation"
             :source-has-transparency="sourceHasTransparency"
-            :disabled="!sourceReady"
+            :disabled="!sourceReady || autoCutoutBusy"
             @update:selected-aspect-ratio="updateAspectRatio"
             @update:active-hsl-color="activeHslColor = $event"
             @update:enable-rounded-rect="updateRoundedEnabled"
@@ -235,6 +260,8 @@ import { useCropHistory } from '@/views/goods-form/composables/useCropHistory'
 import { useCropperRightDrag } from '@/views/goods-form/composables/useCropperRightDrag'
 import { useLivePreview } from '@/views/goods-form/composables/useLivePreview'
 import { useResponsiveDevice } from '@/composables/useResponsiveDevice'
+import { AutoCutoutEngine, CutoutError, type CutoutStage } from '@/views/goods-form/cutout/autoCutoutClient'
+import type { CutoutIssue, CutoutPublicResult } from '@/views/goods-form/cutout/types'
 import {
   POLYGON_VALUE,
   type ImageEditorTool,
@@ -272,6 +299,14 @@ const { isMobile, viewportWidth } = useResponsiveDevice()
 const isMobileEditor = computed(() => isMobile.value || viewportWidth.value <= 768)
 const pictureCropperRef = ref<any>(null)
 const internalImageUrl = ref('')
+const autoCutoutUrl = ref('')
+const autoCutoutResult = ref<CutoutPublicResult | null>(null)
+const autoCutoutStage = ref<CutoutStage | null>(null)
+const autoCutoutError = ref('')
+const sourceVersion = ref(0)
+const originalHasTransparency = ref(false)
+let autoCutoutEngine: AutoCutoutEngine | null = null
+let autoCutoutRunId = 0
 const sourceReady = ref(false)
 const cropperReady = ref(false)
 const transparencyChecked = ref(false)
@@ -310,7 +345,46 @@ const roundedRectPreviewPx = ref(0)
 const heartClipId = `image-editor-heart-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 const polygonClipId = `image-editor-polygon-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
-const sourceUrl = computed(() => props.imageUrl || internalImageUrl.value)
+const originalSourceUrl = computed(() => props.imageUrl || internalImageUrl.value)
+const sourceUrl = computed(() => autoCutoutUrl.value || originalSourceUrl.value)
+const hasAutoCutout = computed(() => Boolean(autoCutoutUrl.value))
+const autoCutoutBusy = computed(() => autoCutoutStage.value !== null)
+
+const autoCutoutStageText: Record<CutoutStage, string> = {
+  decoding: '正在读取图片和方向信息',
+  'loading-model': '首次使用正在加载本地模型，之后可直接复用',
+  analyzing: '正在识别主体和细节边缘',
+  finishing: '正在生成透明 PNG',
+}
+
+const cutoutIssueText: Record<CutoutIssue, string> = {
+  'multiple-subjects': '画面里还有其他明显主体',
+  'small-subject': '主体在画面中占比很小',
+  'subject-fills-frame': '主体贴满了画面，难以确认完整轮廓',
+  'clipped-subject': '主体可能被画面边缘截断',
+  'weak-edges': '边缘证据不够清楚',
+  'experimental-heart': '心形真实样本仍有限，自动结果先作为实验性候选',
+}
+
+const autoCutoutTitle = computed(() => {
+  if (autoCutoutBusy.value) return '正在自动抠图'
+  if (autoCutoutError.value) return '自动抠图未完成'
+  if (autoCutoutResult.value?.status === 'review') return '建议复核抠图轮廓'
+  return '自动抠图已完成'
+})
+
+const autoCutoutDetail = computed(() => {
+  if (autoCutoutStage.value) return autoCutoutStageText[autoCutoutStage.value]
+  if (autoCutoutError.value) return `${autoCutoutError.value}。原图未改动，可重试。`
+  const result = autoCutoutResult.value
+  if (!result) return ''
+  if (result.status === 'review') {
+    const reasons = result.issues.map((issue) => cutoutIssueText[issue]).filter(Boolean)
+    const reason = reasons.length ? reasons.join('；') : '模型对主体或边缘不够确定'
+    return `${reason}。透明轮廓已显示在画布中，请重点检查后再继续调整。`
+  }
+  return '透明轮廓已显示在画布中，可继续裁剪、旋转、调整色彩或使用外形工具精修。'
+})
 const showRoundedControls = computed(() => (
   selectedAspectRatio.value === 'free' || selectedAspectRatio.value === '1:1'
 ))
@@ -494,7 +568,24 @@ const releaseInternalImageUrl = () => {
   internalImageUrl.value = ''
 }
 
+const releaseAutoCutoutUrl = () => {
+  if (autoCutoutUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(autoCutoutUrl.value)
+  }
+  autoCutoutUrl.value = ''
+}
+
+const resetAutoCutoutState = () => {
+  autoCutoutRunId += 1
+  autoCutoutEngine?.cancel()
+  autoCutoutStage.value = null
+  autoCutoutError.value = ''
+  autoCutoutResult.value = null
+  releaseAutoCutoutUrl()
+}
+
 const resolveSourceUrl = () => {
+  resetAutoCutoutState()
   releaseInternalImageUrl()
   sourceReady.value = false
   cropperReady.value = false
@@ -509,7 +600,8 @@ const resolveSourceUrl = () => {
 }
 
 const refreshTransparencyState = async () => {
-  sourceHasTransparency.value = await detectImageTransparency(props.imageFile)
+  originalHasTransparency.value = await detectImageTransparency(props.imageFile)
+  sourceHasTransparency.value = originalHasTransparency.value
 }
 
 const scheduleLivePreviewRefresh = (delay = 220) => {
@@ -616,6 +708,93 @@ const handleDialogOpened = async () => {
 
 const handleToolChange = (tool: ImageEditorTool) => {
   activeTool.value = tool
+}
+
+const restoreEditingDefaults = () => {
+  selectedAspectRatio.value = 'free'
+  filterState.value = createDefaultFilterState()
+  enableRoundedRect.value = false
+  roundedRadius.value = 20
+  enableMargin.value = false
+  marginPercent.value = 8
+  heartWidthPercent.value = 100
+  heartHeightPercent.value = 100
+  heartTipRoundness.value = DEFAULT_HEART_TIP_ROUNDNESS
+  heartNotchRoundness.value = DEFAULT_HEART_NOTCH_ROUNDNESS
+  polygonSides.value = 3
+  polygonRotation.value = 0
+  activeHslColor.value = 'red'
+}
+
+const runAutoCutout = async () => {
+  if (!cropperReady.value || autoCutoutBusy.value || confirming.value) return
+  if (isCropEditDirty.value) {
+    try {
+      await ElMessageBox.confirm(
+        '自动抠图会从原始图片重新识别主体，并重置当前裁剪、旋转和色彩调整。继续吗？',
+        '重新生成抠图轮廓',
+        { confirmButtonText: '继续自动抠图', cancelButtonText: '继续当前编辑', type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  const runId = ++autoCutoutRunId
+  autoCutoutError.value = ''
+  autoCutoutResult.value = null
+  autoCutoutStage.value = 'decoding'
+  comparingOriginal.value = false
+  if (!autoCutoutEngine) autoCutoutEngine = new AutoCutoutEngine(import.meta.env.BASE_URL || '/')
+  try {
+    const result = await autoCutoutEngine.run(props.imageFile, props.maxOutputSize, (stage) => {
+      if (runId === autoCutoutRunId) autoCutoutStage.value = stage
+    })
+    if (runId !== autoCutoutRunId || !result) return
+    autoCutoutStage.value = null
+    livePreview.cancelRefresh()
+    releaseAutoCutoutUrl()
+    autoCutoutUrl.value = URL.createObjectURL(result.file)
+    autoCutoutResult.value = result
+    restoreEditingDefaults()
+    sourceReady.value = false
+    cropperReady.value = false
+    transparencyChecked.value = true
+    sourceHasTransparency.value = true
+    resetCropHistorySession()
+    sourceVersion.value += 1
+    activeTool.value = 'crop'
+    await nextTick()
+  } catch (error: any) {
+    if (runId !== autoCutoutRunId) return
+    autoCutoutStage.value = null
+    if (error instanceof CutoutError && error.message === '已取消自动抠图') return
+    autoCutoutError.value = error?.message || '自动抠图失败，请重试'
+  }
+}
+
+const cancelAutoCutout = () => {
+  if (!autoCutoutBusy.value) return
+  autoCutoutRunId += 1
+  autoCutoutEngine?.cancel()
+  autoCutoutStage.value = null
+  autoCutoutError.value = ''
+  ElMessage.info('已取消自动抠图，原图未改动')
+}
+
+const undoAutoCutout = async () => {
+  if (!autoCutoutUrl.value || autoCutoutBusy.value) return
+  autoCutoutRunId += 1
+  autoCutoutError.value = ''
+  autoCutoutResult.value = null
+  releaseAutoCutoutUrl()
+  restoreEditingDefaults()
+  sourceReady.value = false
+  cropperReady.value = false
+  sourceHasTransparency.value = originalHasTransparency.value
+  resetCropHistorySession()
+  sourceVersion.value += 1
+  activeTool.value = 'crop'
+  await nextTick()
 }
 
 const updateAspectRatio = (value: string) => {
@@ -811,19 +990,7 @@ const handleReset = async () => {
   if (!cropperReady.value) return
   const ratioChanged = selectedAspectRatio.value !== 'free'
   sourceReady.value = false
-  selectedAspectRatio.value = 'free'
-  filterState.value = createDefaultFilterState()
-  enableRoundedRect.value = false
-  roundedRadius.value = 20
-  enableMargin.value = false
-  marginPercent.value = 8
-  heartWidthPercent.value = 100
-  heartHeightPercent.value = 100
-  heartTipRoundness.value = DEFAULT_HEART_TIP_ROUNDNESS
-  heartNotchRoundness.value = DEFAULT_HEART_NOTCH_ROUNDNESS
-  polygonSides.value = 3
-  polygonRotation.value = 0
-  activeHslColor.value = 'red'
+  restoreEditingDefaults()
   fitCropper(pictureCropperRef.value)
   markCropEditDirty()
   await nextTick()
@@ -838,7 +1005,7 @@ const handleReset = async () => {
 }
 
 const handleConfirm = async () => {
-  if (!sourceReady.value || confirming.value) return
+  if (!sourceReady.value || confirming.value || autoCutoutBusy.value) return
   confirming.value = true
   try {
     const output = await renderCurrentImage(props.maxOutputSize, 0.92)
@@ -892,6 +1059,8 @@ const cleanupEditor = () => {
   livePreviewError.value = ''
   comparingOriginal.value = false
   sourceReady.value = false
+  resetAutoCutoutState()
+  sourceVersion.value += 1
   resetCropHistorySession()
 }
 
@@ -1136,6 +1305,76 @@ defineExpose({
   font-size: 11px;
   letter-spacing: 0.06em;
   pointer-events: none;
+}
+
+.auto-cutout-banner {
+  position: absolute;
+  top: 26px;
+  right: 26px;
+  left: 26px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid rgba(245, 214, 127, 0.32);
+  border-radius: 12px;
+  background: rgba(29, 33, 41, 0.92);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  color: #fffaf0;
+  pointer-events: auto;
+}
+
+.auto-cutout-banner > .el-icon {
+  flex: 0 0 auto;
+  color: #f3d788;
+  font-size: 18px;
+}
+
+.auto-cutout-banner.is-review {
+  border-color: rgba(255, 195, 107, 0.55);
+}
+
+.auto-cutout-banner.is-error {
+  border-color: rgba(255, 155, 155, 0.55);
+}
+
+.auto-cutout-banner__copy {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auto-cutout-banner__copy strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.auto-cutout-banner__copy span {
+  color: #d9dce1;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.auto-cutout-banner :deep(.el-button) {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #f6e4b0;
+}
+
+@media (max-width: 768px) {
+  .auto-cutout-banner {
+    top: 20px;
+    right: 20px;
+    left: 20px;
+    padding: 8px 10px;
+  }
+
+  .auto-cutout-banner.is-success .auto-cutout-banner__copy span {
+    display: none;
+  }
 }
 
 .canvas-loading,

@@ -1,10 +1,35 @@
 <template>
   <div class="edit-toolbar">
+    <div class="edit-toolbar__assist">
+      <el-button
+        type="primary"
+        plain
+        :icon="MagicStick"
+        :loading="cuttingOut"
+        :disabled="!ready || confirming || cuttingOut"
+        class="auto-cutout-trigger"
+        :aria-label="hasAutoCutout ? '重新抠图' : '自动抠图'"
+        :title="hasAutoCutout ? '重新抠图' : '自动抠图'"
+        @click="emit('auto-cutout')"
+      >
+        {{ hasAutoCutout ? '重新抠图' : '自动抠图' }}
+      </el-button>
+      <el-button
+        v-if="hasAutoCutout"
+        text
+        aria-label="还原原图"
+        title="还原原图"
+        :disabled="!ready || confirming || cuttingOut"
+        @click="emit('undo-auto-cutout')"
+      >
+        还原原图
+      </el-button>
+    </div>
     <div class="edit-toolbar__history">
       <el-button
         text
         :icon="RefreshLeft"
-        :disabled="!ready || !canUndo || confirming"
+        :disabled="!ready || !canUndo || confirming || cuttingOut"
         title="撤回（Ctrl/Cmd+Z）"
         @click="emit('undo')"
       >
@@ -13,7 +38,7 @@
       <el-button
         text
         :icon="RefreshRight"
-        :disabled="!ready || !canRedo || confirming"
+        :disabled="!ready || !canRedo || confirming || cuttingOut"
         title="恢复（Ctrl/Cmd+Shift+Z）"
         @click="emit('redo')"
       >
@@ -22,7 +47,7 @@
       <el-button
         text
         :icon="Delete"
-        :disabled="!ready || confirming"
+        :disabled="!ready || confirming || cuttingOut"
         @click="emit('reset')"
       >
         重置
@@ -31,7 +56,7 @@
         text
         :icon="View"
         :class="{ 'is-comparing': comparing }"
-        :disabled="!ready || confirming"
+        :disabled="!ready || confirming || cuttingOut"
         :aria-pressed="comparing"
         @mousedown="startCompare"
         @mouseup="stopCompare"
@@ -53,7 +78,7 @@
       <el-button
         type="primary"
         :loading="confirming"
-        :disabled="!ready"
+        :disabled="!ready || cuttingOut"
         @click="emit('confirm')"
       >
         确认
@@ -63,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { Delete, RefreshLeft, RefreshRight, View } from '@element-plus/icons-vue'
+import { Delete, MagicStick, RefreshLeft, RefreshRight, View } from '@element-plus/icons-vue'
 
 defineProps<{
   canUndo: boolean
@@ -71,6 +96,8 @@ defineProps<{
   confirming: boolean
   ready: boolean
   comparing: boolean
+  cuttingOut?: boolean
+  hasAutoCutout?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -79,6 +106,8 @@ const emit = defineEmits<{
   reset: []
   cancel: []
   confirm: []
+  'auto-cutout': []
+  'undo-auto-cutout': []
   'compare-start': []
   'compare-stop': []
 }>()
@@ -91,17 +120,26 @@ const stopCompare = () => emit('compare-stop')
 .edit-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 14px;
   min-width: 0;
 }
 
+.edit-toolbar__assist,
 .edit-toolbar__history,
 .edit-toolbar__actions {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
+}
+
+.edit-toolbar__assist {
+  margin-right: auto;
+}
+
+.edit-toolbar__assist :deep(.el-button + .el-button) {
+  margin-left: 4px;
 }
 
 .edit-toolbar :deep(.el-button) {
@@ -125,6 +163,23 @@ const stopCompare = () => emit('compare-stop')
   .edit-toolbar__history :deep(.el-button) {
     width: 34px;
     padding: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .edit-toolbar {
+    gap: 6px;
+  }
+
+  .edit-toolbar__assist :deep(.el-button span) {
+    display: none;
+  }
+
+  .edit-toolbar__assist :deep(.el-button) {
+    width: 34px;
+    min-width: 34px;
+    padding: 8px;
+    margin: 0;
   }
 }
 

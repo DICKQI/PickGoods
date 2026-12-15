@@ -1,6 +1,25 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const cutoutRun = vi.hoisted(() => vi.fn())
+const cutoutCancel = vi.hoisted(() => vi.fn())
+
+vi.mock('@/views/goods-form/cutout/autoCutoutClient', () => {
+  class CutoutError extends Error {
+    code: string
+    constructor(code: string, message: string) {
+      super(message)
+      this.code = code
+    }
+  }
+  class AutoCutoutEngine {
+    run = cutoutRun
+    cancel = cutoutCancel
+    dispose = cutoutCancel
+  }
+  return { AutoCutoutEngine, CutoutError }
+})
+
 vi.mock('element-plus', () => ({
   ElMessage: { error: vi.fn() },
   ElMessageBox: { confirm: vi.fn(() => Promise.resolve('confirm')) },
@@ -68,14 +87,16 @@ const CropperStub = {
 }
 
 const ToolbarStub = {
-  props: ['canUndo', 'canRedo'],
-  emits: ['confirm', 'cancel', 'undo', 'redo', 'reset', 'compare-start', 'compare-stop'],
+  props: ['canUndo', 'canRedo', 'cuttingOut', 'hasAutoCutout'],
+  emits: ['confirm', 'cancel', 'undo', 'redo', 'reset', 'auto-cutout', 'undo-auto-cutout', 'compare-start', 'compare-stop'],
   template: `
     <div>
       <button data-test="confirm" @click="$emit('confirm')">confirm</button>
       <button data-test="cancel" @click="$emit('cancel')">cancel</button>
       <button data-test="undo" :disabled="!canUndo" @click="$emit('undo')">undo</button>
       <button data-test="redo" :disabled="!canRedo" @click="$emit('redo')">redo</button>
+      <button data-test="auto-cutout" :disabled="cuttingOut" @click="$emit('auto-cutout')">auto</button>
+      <button data-test="undo-auto-cutout" v-if="hasAutoCutout" @click="$emit('undo-auto-cutout')">restore</button>
     </div>
   `,
 }
@@ -160,6 +181,12 @@ const createMousePointerEvent = (
 describe('ImageCropper', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    if (typeof URL.createObjectURL !== 'function') {
+      Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:cutout-preview') })
+    }
+    if (typeof URL.revokeObjectURL !== 'function') {
+      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    }
   })
 
   it('裁剪器就绪后确认会输出 File 并关闭弹窗', async () => {
@@ -296,5 +323,90 @@ describe('ImageCropper', () => {
 
     expect(children[0]?.classList.contains('image-editor-inspector__preview')).toBe(true)
     expect(children[1]?.classList.contains('image-editor-inspector__scroll')).toBe(true)
+  })
+
+  it('自动抠图完成后在当前画布显示透明轮廓，不自动保存或关闭', async () => {
+    cutoutRun.mockResolvedValue({
+      status: 'accepted', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'circle',
+      issues: [], modelVersion: 'test-v1', elapsedMs: 321,
+    })
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+
+    expect(cutoutRun).toHaveBeenCalledWith(expect.any(File), 2000, expect.any(Function))
+    expect(wrapper.findComponent(CropperStub).props('img')).toMatch(/^blob:/)
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('自动抠图已完成')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('透明轮廓已显示在画布中')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(wrapper.emitted('update:visible')).toBeUndefined()
+  })
+
+  it('建议复核的抠图会说明原因，仍允许在编辑器中继续调整', async () => {
+    cutoutRun.mockResolvedValue({
+      status: 'review', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'heart',
+      issues: ['weak-edges'], modelVersion: 'test-v1', elapsedMs: 321,
+    })
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.auto-cutout-banner').classes()).toContain('is-review')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('边缘证据不够清楚')
+    expect(wrapper.findComponent(CropperStub).props('img')).toMatch(/^blob:/)
+  })
+
+  it('还原自动抠图会恢复原图并关闭状态条', async () => {
+    cutoutRun.mockResolvedValue({
+      status: 'accepted', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'circle',
+      issues: [], modelVersion: 'test-v1', elapsedMs: 321,
+    })
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="undo-auto-cutout"]').exists()).toBe(true)
+    await wrapper.get('[data-test="undo-auto-cutout"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
+    expect(wrapper.find('.auto-cutout-banner').exists()).toBe(false)
+  })
+
+  it('自动抠图失败时原图留在画布中，并显示可重试提示', async () => {
+    cutoutRun.mockRejectedValue(new Error('模型文件加载失败'))
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('模型文件加载失败')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('原图未改动')
+  })
+
+  it('自动抠图进行中不允许确认，关闭编辑器会取消后台推理', async () => {
+    let resolveRun: ((value: unknown) => void) | undefined
+    cutoutRun.mockReturnValue(new Promise((resolve) => { resolveRun = resolve }))
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('正在')
+    await wrapper.setProps({ visible: false })
+    await flushPromises()
+    expect(cutoutCancel).toHaveBeenCalled()
+    resolveRun?.({ status: 'accepted', file: new File(['late'], 'late.png'), shape: 'circle', issues: [], modelVersion: 'v', elapsedMs: 1 })
+    await flushPromises()
+    await wrapper.setProps({ visible: true })
+    await flushPromises()
+    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
+    expect(wrapper.find('.auto-cutout-banner').exists()).toBe(false)
   })
 })

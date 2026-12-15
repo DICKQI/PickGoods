@@ -43,8 +43,10 @@ describe('ImageEditToolbar', () => {
   it('历史不可用时禁用撤回和恢复', () => {
     const wrapper = mountToolbar()
     const buttons = wrapper.findAll('button')
-    expect(buttons[0]!.attributes('disabled')).toBeDefined()
-    expect(buttons[1]!.attributes('disabled')).toBeDefined()
+    const undo = buttons.find(button => button.text().includes('撤回'))!
+    const redo = buttons.find(button => button.text().includes('恢复'))!
+    expect(undo.attributes('disabled')).toBeDefined()
+    expect(redo.attributes('disabled')).toBeDefined()
   })
 
   it('按住对比按钮发送开始和结束事件', async () => {
@@ -63,5 +65,23 @@ describe('ImageEditToolbar', () => {
     const confirmButton = wrapper.findAll('button').find(button => button.text().includes('确认'))!
     await confirmButton.trigger('click')
     expect(wrapper.emitted('confirm')).toHaveLength(1)
+  })
+
+  it('自动抠图按钮在就绪后发出事件，识别中禁用', async () => {
+    const wrapper = mountToolbar()
+    const autoButton = wrapper.findAll('button').find(button => button.text().includes('自动抠图'))!
+    await autoButton.trigger('click')
+    expect(wrapper.emitted('auto-cutout')).toHaveLength(1)
+
+    await wrapper.setProps({ cuttingOut: true })
+    expect(wrapper.findAll('button').find(button => button.text().includes('自动抠图'))!.attributes('disabled')).toBeDefined()
+  })
+
+  it('已应用抠图时显示重新抠图和还原原图', async () => {
+    const wrapper = mountToolbar({ hasAutoCutout: true })
+    expect(wrapper.text()).toContain('重新抠图')
+    const restore = wrapper.findAll('button').find(button => button.text().includes('还原原图'))!
+    await restore.trigger('click')
+    expect(wrapper.emitted('undo-auto-cutout')).toHaveLength(1)
   })
 })

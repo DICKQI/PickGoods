@@ -161,6 +161,11 @@ dsh-usage/
 # Local mobile UI verification screenshots and video
 /frontend/artifacts/
 
+# Offline cutout training data, environments, and experiment outputs
+/ml/.data/
+/ml/.venv/
+/ml/runs/
+
 # 后端运行期产物（gunicorn 日志、回填存档、pid）
 /backend/logs/
 /backend/gunicorn.pid

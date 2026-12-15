@@ -1,0 +1,20 @@
+{
+  "version": "badge-cutout-v2",
+  "modelUrl": "models/cutout/badge-cutout-v2.onnx",
+  "sha256": "7c0299fe0fc7fb816fae7273d9a17561864aaf6b55a15c61fbe3580c9c2940b8",
+  "modelInput": "input",
+  "modelOutput": "probability",
+  "inputSize": 768,
+  "wasmPath": "cutout-ort/",
+  "acceptThreshold": 0.86,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ]
+}
