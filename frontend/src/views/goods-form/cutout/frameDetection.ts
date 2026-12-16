@@ -301,6 +301,13 @@ export const detectBadgeFrame = (
   const circle = [...circles]
     .filter(candidate => candidate.support >= circleThreshold * 0.72 && candidate.support >= bestSupport * 0.75 && candidate.coverage >= 0.55)
     .sort((a, b) => b.r - a.r)[0] ?? null
+  // Do not discard an explicit elliptical model hypothesis merely because it
+  // asks for review. A photographed oval often contains a crisp circular
+  // printed motif or reflection; Hough then finds a smaller, rounder contour.
+  // The ellipse explains the outer silhouette, so it is the stronger proposal.
+  // A round subject still yields shape 'circle' from the model and is not
+  // affected by this precedence rule.
+  if (modelFrame?.shape === 'ellipse') return modelFrame
   const modelIsWeak = !modelFrame || modelFrame.shape === 'freeform' || (modelFrame.status === 'review' && modelFrame.shape !== 'heart')
   if (circle && modelIsWeak) {
     return circleSuggestion(circle, width, height, manifest, elapsedMs)

@@ -583,11 +583,20 @@ export const analyzeCutout = (
   }
   const ellipse = fitEllipse(components.mask, size, width, height)
   const ellipseIou = ellipse ? ellipseIntersection(components.mask, size, width, height, ellipse) : 0
+  // Frame selection only needs a geometric hypothesis, not a pixel-perfect
+  // alpha matte. A photographed oval on a stand can have a small connected
+  // reflection outside the rim: it lowers mask IoU but the robust ellipse fit
+  // still describes the badge itself. Keep the stricter alpha threshold for
+  // legacy pixel export, and admit a lower geometric fit only for frame mode.
+  const ellipseAxisRatio = ellipse ? Math.min(ellipse.rx, ellipse.ry) / Math.max(ellipse.rx, ellipse.ry) : 1
   const rectangle = ellipseIou >= 0.985 ? null : findMinimumAreaRectangle(components.mask, size, width, height)
+  const rectangleExplainsRim = Boolean(rectangle && rectangle.fitIou >= 0.94 && rectangle.fitIou >= ellipseIou - 0.02)
+  const looseElongatedFit = !includePixels && ellipseIou >= 0.9 && ellipseAxisRatio < 0.93 && !rectangleExplainsRim
+  const ellipseFitAccepted = ellipseIou >= 0.985 || looseElongatedFit
   let geometry: CutoutGeometry = { kind: 'guided', fitIou: null, bounds: componentBounds }
   let alpha: Float32Array | null = null
   let shape: CutoutShape = 'freeform'
-  if (ellipse && ellipseIou >= 0.985) {
+  if (ellipse && ellipseFitAccepted) {
     geometry = {
       kind: 'ellipse', fitIou: ellipseIou, centerX: ellipse.centerX, centerY: ellipse.centerY,
       radiusX: ellipse.rx, radiusY: ellipse.ry, rotation: ellipse.rotation,
@@ -620,6 +629,7 @@ export const analyzeCutout = (
   if (areaFraction < 0.015) issues.push('small-subject')
   if (areaFraction > 0.94) issues.push('subject-fills-frame')
   if (clippedRisk) issues.push('clipped-subject')
+  if (looseElongatedFit && ellipseIou < 0.97 && !issues.includes('weak-edges')) issues.push('weak-edges')
   if (!snapped && certainty < 0.72) issues.push('weak-edges')
   if (shape === 'heart') issues.push('experimental-heart')
   if (components.secondRatio > 0.16) confidence *= 0.68

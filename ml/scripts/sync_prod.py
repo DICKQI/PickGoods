@@ -107,6 +107,10 @@ def main() -> int:
     parser.add_argument("--host", default="root@192.168.3.150")
     parser.add_argument("--remote-root", default="/usr/local/src/pickgoods/backend")
     parser.add_argument("--output", default=str(Path(__file__).resolve().parents[1] / ".data" / "prod-snapshot"))
+    parser.add_argument("--shape", action="append", choices=("circle", "ellipse", "rectangle", "heart", "other_badge"),
+                        help="only fetch the selected inferred shape category (repeatable; default all)")
+    parser.add_argument("--kind", action="append", choices=("main", "extra"),
+                        help="only fetch main photos or supplementary images (repeatable; default both)")
     args = parser.parse_args()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -123,6 +127,12 @@ def main() -> int:
         row["shape"] = shape_from_category(row["category_path"])
         unique_rows[(row["kind"], row["source_path"], row["group"])] = row
     rows = list(unique_rows.values())
+    if args.shape:
+        rows = [row for row in rows if row["shape"] in args.shape]
+    if args.kind:
+        rows = [row for row in rows if row["kind"] in args.kind]
+    if not rows:
+        raise SystemExit("no existing images matched the requested shape/kind filters")
     print(f"selected {len(rows)} existing badge images from read-only inventory", flush=True)
 
     paths = sorted({row["source_path"] for row in rows})

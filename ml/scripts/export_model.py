@@ -35,6 +35,7 @@ def main() -> int:
     parser.add_argument("--version", default="badge-cutout-v2")
     parser.add_argument("--input-size", type=int, default=768)
     parser.add_argument("--accept-threshold", type=float, default=0.86)
+    parser.add_argument("--circle-edge-threshold", type=float, default=0.075)
     parser.add_argument("--frontend-public", default=str(DATA_DEFAULT.parents[1] / "frontend/public"))
     args = parser.parse_args()
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
@@ -64,6 +65,7 @@ def main() -> int:
         "version": args.version, "modelUrl": "models/cutout/" + onnx_path.name, "sha256": digest,
         "modelInput": "input", "modelOutput": "probability", "inputSize": args.input_size,
         "wasmPath": "cutout-ort/", "acceptThreshold": args.accept_threshold,
+        "circleEdgeThreshold": args.circle_edge_threshold,
         "mean": MEAN, "std": STD,
     }
     # Some managed Windows environments deny Python writes under frontend/public

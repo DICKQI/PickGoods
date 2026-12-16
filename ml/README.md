@@ -68,6 +68,40 @@ ONNX and manifest into `frontend/public/models/cutout/` explicitly. The model
 file is about 13 MB. The pinned manifest in that directory determines which
 file is used; old model versions are not bundled.
 
+
+## Ellipse-focused v2 dataset and v3 fine-tune (2026-12-16)
+
+`main_v1` stays unchanged. The ellipse refresh can be fetched without touching the old snapshot:
+
+```powershell
+python ml/scripts/sync_prod.py --shape ellipse --output ml/.data/prod-snapshot-ellipse-20261216
+```
+
+`build_ellipse_dataset.py` writes the ignored `labels/ellipse_v2` manifest: the original 41 ellipse mains plus seven visually reviewed single-object supplementary images whose groups belong to the training split. It consumes the ignored baseline proposals in `eval/ellipse_baseline/v2_extra_candidates/report.json`; those proposals are drafts, not independent gold labels. The current online inventory has the same 130 ellipse images as the earlier snapshot.
+
+The actual TypeScript frame detector can be evaluated from cached ONNX probabilities. `prepare_frame_inputs.py` mirrors the worker's input resize, and `frame_runtime.mjs` bundles the current detector/postprocessor for Node:
+
+```powershell
+python ml/scripts/prepare_frame_inputs.py --onnx frontend/public/models/cutout/badge-cutout-v3.onnx --manifest frontend/public/models/cutout/manifest.json --out ml/.data/eval/my_check --case sample=path/to/photo.jpg
+node ml/scripts/frame_runtime.mjs ml/.data/eval/my_check/index.json ml/.data/eval/my_check/report.json
+```
+
+The v3 checkpoint was fine-tuned from v2 (not from scratch) on the reviewed ellipse set with real circle/rectangle replay, bounded synthetic replay, geometry-consistent oval augmentation and 50 optimizer steps. Reproduce the candidate in an ignored run directory:
+
+```powershell
+python ml/scripts/finetune_ellipse.py --init-checkpoint ml/runs/student_v1/best.pt --run ml/runs/ellipse_v2 --epochs 1 --max-steps 50 --lr 3e-5 --synthetic-ellipse 160 --synthetic-other 160 --ellipse-repeat 5
+```
+
+Export to a staging directory first; `export_model.py` also accepts `--circle-edge-threshold` (default 0.075). A Python install may not be allowed to write under `frontend/public`, in which case copy the ONNX explicitly and update the pinned manifest with the printed SHA-256 and `circleEdgeThreshold`.
+
+```powershell
+python ml/scripts/export_model.py --checkpoint ml/runs/ellipse_v2/epoch1.pt --version badge-cutout-v3 --input-size 768 --frontend-public ml/.data/candidate_public/v3
+```
+
+Runtime arbitration and the new regression fixture are documented in `QUALITY_REPORT.md`. The user-supplied oval photo is an acceptance case, not an independent population benchmark; keep it out of training and state that limitation with any reported result.
+
+The pinned model is now `badge-cutout-v3` (SHA-256 `50f37defeecfbb9543576b294df22d195682b00b92c04b94cf600aaeb240fba0`); v2 is retained in the same directory for rollback and for reproducing the baseline. The 48-sample ellipse set remains a teacher-assisted, manually reviewed draft rather than an independent gold benchmark.
+
 ## Locked-test runtime evaluation
 
 Note: since 2026-12-16 the browser feature returns a crop-frame suggestion via

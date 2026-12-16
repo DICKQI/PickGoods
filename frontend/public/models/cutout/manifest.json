@@ -1,7 +1,7 @@
 {
-  "version": "badge-cutout-v2",
-  "modelUrl": "models/cutout/badge-cutout-v2.onnx",
-  "sha256": "7c0299fe0fc7fb816fae7273d9a17561864aaf6b55a15c61fbe3580c9c2940b8",
+  "version": "badge-cutout-v3",
+  "modelUrl": "models/cutout/badge-cutout-v3.onnx",
+  "sha256": "50f37defeecfbb9543576b294df22d195682b00b92c04b94cf600aaeb240fba0",
   "modelInput": "input",
   "modelOutput": "probability",
   "inputSize": 768,
