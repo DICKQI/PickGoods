@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const cutoutRun = vi.hoisted(() => vi.fn())
 const cutoutCancel = vi.hoisted(() => vi.fn())
+const cropperGetImageData = vi.hoisted(() => vi.fn(() => ({ naturalWidth: 1000, naturalHeight: 800, width: 1000, height: 800 })))
+const cropperNumericState = vi.hoisted(() => vi.fn((_ref: unknown, method: string) => (
+  method === 'getData' ? { x: 120, y: 60, width: 500, height: 500 } : { width: 800, height: 600 }
+)))
 
 vi.mock('@/views/goods-form/cutout/autoCutoutClient', () => {
   class CutoutError extends Error {
@@ -36,7 +40,7 @@ vi.mock('@/composables/useResponsiveDevice', async () => {
 })
 
 vi.mock('@/views/goods-form/imageCropperAdapter', () => ({
-  getCropperNumericState: vi.fn(() => ({ width: 800, height: 600 })),
+  getCropperNumericState: cropperNumericState,
   applyCropperStateFromSnapshot: vi.fn(() => true),
   exportCropperFile: vi.fn(async () => new File(['crop'], 'crop.png', { type: 'image/png' })),
   zoomCropper: vi.fn(() => true),
@@ -44,6 +48,7 @@ vi.mock('@/views/goods-form/imageCropperAdapter', () => ({
   registerCropperInstance: vi.fn(() => true),
   rotateCropperTo: vi.fn(() => true),
   fitCropper: vi.fn(() => true),
+  getCropperInstance: vi.fn(() => ({ ready: true, getImageData: cropperGetImageData })),
 }))
 
 vi.mock('@/views/goods-form/imageRenderPipeline', () => ({
@@ -80,15 +85,17 @@ const DialogStub = {
 
 const CropperStub = {
   props: ['img', 'options'],
+  data() { return { initialOptions: null as Record<string, unknown> | null } },
   mounted() {
+    ;(this as any).initialOptions = (this as any).options
     ;(this as any).options?.ready?.()
   },
   template: '<div data-test="cropper" />',
 }
 
 const ToolbarStub = {
-  props: ['canUndo', 'canRedo', 'cuttingOut', 'hasAutoCutout'],
-  emits: ['confirm', 'cancel', 'undo', 'redo', 'reset', 'auto-cutout', 'undo-auto-cutout', 'compare-start', 'compare-stop'],
+  props: ['canUndo', 'canRedo', 'cuttingOut', 'hasAutoFrame'],
+  emits: ['confirm', 'cancel', 'undo', 'redo', 'reset', 'auto-cutout', 'compare-start', 'compare-stop'],
   template: `
     <div>
       <button data-test="confirm" @click="$emit('confirm')">confirm</button>
@@ -96,7 +103,6 @@ const ToolbarStub = {
       <button data-test="undo" :disabled="!canUndo" @click="$emit('undo')">undo</button>
       <button data-test="redo" :disabled="!canRedo" @click="$emit('redo')">redo</button>
       <button data-test="auto-cutout" :disabled="cuttingOut" @click="$emit('auto-cutout')">auto</button>
-      <button data-test="undo-auto-cutout" v-if="hasAutoCutout" @click="$emit('undo-auto-cutout')">restore</button>
     </div>
   `,
 }
@@ -325,10 +331,11 @@ describe('ImageCropper', () => {
     expect(children[1]?.classList.contains('image-editor-inspector__scroll')).toBe(true)
   })
 
-  it('自动抠图完成后在当前画布显示透明轮廓，不自动保存或关闭', async () => {
+  it('自动圈选会切换到圆形并把选择框适配到原图边缘，不替换原图', async () => {
     cutoutRun.mockResolvedValue({
-      status: 'accepted', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'circle',
-      issues: [], modelVersion: 'test-v1', elapsedMs: 321,
+      kind: 'frame', status: 'accepted', shape: 'circle', confidence: 0.98, issues: [],
+      box: { x: 0.1, y: 0.1, width: 0.5, height: 0.625 }, aspectRatio: 1,
+      detector: 'edge-circle', modelVersion: 'test-v1', elapsedMs: 321,
     })
     const wrapper = mountCropper()
     await flushPromises()
@@ -336,43 +343,90 @@ describe('ImageCropper', () => {
     await flushPromises()
 
     expect(cutoutRun).toHaveBeenCalledWith(expect.any(File), 2000, expect.any(Function))
-    expect(wrapper.findComponent(CropperStub).props('img')).toMatch(/^blob:/)
-    expect(wrapper.get('.auto-cutout-banner').text()).toContain('自动抠图已完成')
-    expect(wrapper.get('.auto-cutout-banner').text()).toContain('透明轮廓已显示在画布中')
+    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
+    expect(wrapper.get('.cropper-wrapper').classes()).toContain('circle-crop')
+    expect((wrapper.findComponent(CropperStub).vm as any).initialOptions.data).toEqual({ x: 100, y: 80, width: 500, height: 500 })
+    expect(wrapper.findComponent(ToolbarStub).props('hasAutoFrame')).toBe(true)
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('已自动圈选到主体边缘')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('圆形选择框')
     expect(wrapper.emitted('confirm')).toBeUndefined()
     expect(wrapper.emitted('update:visible')).toBeUndefined()
   })
 
-  it('建议复核的抠图会说明原因，仍允许在编辑器中继续调整', async () => {
+  it('窗口尺寸变化后按原图像素恢复同一个自动圈选框，而不是保留被缩小的屏幕坐标', async () => {
     cutoutRun.mockResolvedValue({
-      status: 'review', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'heart',
-      issues: ['weak-edges'], modelVersion: 'test-v1', elapsedMs: 321,
+      kind: 'frame', status: 'accepted', shape: 'circle', confidence: 0.98, issues: [],
+      box: { x: 0.1, y: 0.1, width: 0.5, height: 0.625 }, aspectRatio: 1,
+      detector: 'edge-circle', modelVersion: 'test-v1', elapsedMs: 321,
     })
     const wrapper = mountCropper()
-    await flushPromises()
-    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
-    await flushPromises()
+    try {
+      await flushPromises()
+      await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+      await flushPromises()
+      const mounted = wrapper.findComponent(CropperStub)
+      expect((mounted.vm as any).initialOptions.responsive).toBe(false)
+      expect((mounted.vm as any).initialOptions.data).toEqual({ x: 100, y: 80, width: 500, height: 500 })
 
-    expect(wrapper.get('.auto-cutout-banner').classes()).toContain('is-review')
-    expect(wrapper.get('.auto-cutout-banner').text()).toContain('边缘证据不够清楚')
-    expect(wrapper.findComponent(CropperStub).props('img')).toMatch(/^blob:/)
+      window.dispatchEvent(new Event('resize'))
+      await new Promise(resolve => setTimeout(resolve, 220))
+      await flushPromises()
+
+      const remounted = wrapper.findComponent(CropperStub)
+      expect(remounted.vm).not.toBe(mounted.vm)
+      expect((remounted.vm as any).initialOptions).toMatchObject({
+        responsive: false,
+        aspectRatio: 1,
+        data: { x: 120, y: 60, width: 500, height: 500 },
+      })
+      expect(wrapper.get('.cropper-wrapper').classes()).toContain('circle-crop')
+      expect(remounted.props('img')).toBe('https://example.com/source.jpg')
+      expect(wrapper.get('.auto-cutout-banner').text()).toContain('已自动圈选')
+      expect(cutoutRun).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
-  it('还原自动抠图会恢复原图并关闭状态条', async () => {
+  it('心形候选会切换心形外形并保留宽高比例供后续手动微调', async () => {
     cutoutRun.mockResolvedValue({
-      status: 'accepted', file: new File(['cutout'], 'auto.png', { type: 'image/png' }), shape: 'circle',
-      issues: [], modelVersion: 'test-v1', elapsedMs: 321,
+      kind: 'frame', status: 'review', shape: 'heart', confidence: 0.82, issues: ['experimental-heart'],
+      box: { x: 0.2, y: 0.1, width: 0.5, height: 0.625 }, aspectRatio: 1,
+      heartWidthPercent: 78, heartHeightPercent: 86, detector: 'model-geometry', modelVersion: 'test-v1', elapsedMs: 321,
     })
     const wrapper = mountCropper()
     await flushPromises()
     await wrapper.get('[data-test="auto-cutout"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="undo-auto-cutout"]').exists()).toBe(true)
-    await wrapper.get('[data-test="undo-auto-cutout"]').trigger('click')
+
+    expect(wrapper.get('.cropper-wrapper').classes()).toContain('heart-crop')
+    expect(wrapper.get('.auto-cutout-banner').classes()).toContain('is-review')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('实验性选择框')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('心形候选框')
+    await wrapper.get('[data-test="confirm"]').trigger('click')
+    await flushPromises()
+    const snapshot = vi.mocked(processCroppedImage).mock.calls.map(call => call[1]).reverse().find(item => item?.selectedAspectRatio === 'heart')
+    expect(snapshot?.heartWidthPercent).toBe(78)
+    expect(snapshot?.heartHeightPercent).toBe(86)
+  })
+
+  it('自动圈选后仍可通过现有撤回恢复之前的裁剪模式', async () => {
+    cutoutRun.mockResolvedValue({
+      kind: 'frame', status: 'accepted', shape: 'circle', confidence: 0.98, issues: [],
+      box: { x: 0.1, y: 0.1, width: 0.5, height: 0.625 }, aspectRatio: 1,
+      detector: 'edge-circle', modelVersion: 'test-v1', elapsedMs: 321,
+    })
+    const wrapper = mountCropper()
+    await flushPromises()
+    await wrapper.get('[data-test="auto-cutout"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.cropper-wrapper').classes()).toContain('circle-crop')
+    await wrapper.get('[data-test="undo"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
+    expect(wrapper.get('.cropper-wrapper').classes()).not.toContain('circle-crop')
     expect(wrapper.find('.auto-cutout-banner').exists()).toBe(false)
+    expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
   })
 
   it('自动抠图失败时原图留在画布中，并显示可重试提示', async () => {
@@ -384,7 +438,7 @@ describe('ImageCropper', () => {
 
     expect(wrapper.findComponent(CropperStub).props('img')).toBe('https://example.com/source.jpg')
     expect(wrapper.get('.auto-cutout-banner').text()).toContain('模型文件加载失败')
-    expect(wrapper.get('.auto-cutout-banner').text()).toContain('原图未改动')
+    expect(wrapper.get('.auto-cutout-banner').text()).toContain('当前选择框均未改动')
   })
 
   it('自动抠图进行中不允许确认，关闭编辑器会取消后台推理', async () => {
@@ -402,7 +456,11 @@ describe('ImageCropper', () => {
     await wrapper.setProps({ visible: false })
     await flushPromises()
     expect(cutoutCancel).toHaveBeenCalled()
-    resolveRun?.({ status: 'accepted', file: new File(['late'], 'late.png'), shape: 'circle', issues: [], modelVersion: 'v', elapsedMs: 1 })
+    resolveRun?.({
+      kind: 'frame', status: 'accepted', shape: 'circle', confidence: 0.9, issues: [],
+      box: { x: 0.1, y: 0.1, width: 0.5, height: 0.625 }, aspectRatio: 1,
+      detector: 'edge-circle', modelVersion: 'v', elapsedMs: 1,
+    })
     await flushPromises()
     await wrapper.setProps({ visible: true })
     await flushPromises()

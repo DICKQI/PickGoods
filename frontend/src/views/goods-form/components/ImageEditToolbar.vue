@@ -8,21 +8,11 @@
         :loading="cuttingOut"
         :disabled="!ready || confirming || cuttingOut"
         class="auto-cutout-trigger"
-        :aria-label="hasAutoCutout ? '重新抠图' : '自动抠图'"
-        :title="hasAutoCutout ? '重新抠图' : '自动抠图'"
+        :aria-label="hasAutoFrame ? '重新圈选' : '自动抠图'"
+        :title="hasAutoFrame ? '重新圈选' : '自动抠图'"
         @click="emit('auto-cutout')"
       >
-        {{ hasAutoCutout ? '重新抠图' : '自动抠图' }}
-      </el-button>
-      <el-button
-        v-if="hasAutoCutout"
-        text
-        aria-label="还原原图"
-        title="还原原图"
-        :disabled="!ready || confirming || cuttingOut"
-        @click="emit('undo-auto-cutout')"
-      >
-        还原原图
+        {{ hasAutoFrame ? '重新圈选' : '自动抠图' }}
       </el-button>
     </div>
     <div class="edit-toolbar__history">
@@ -97,7 +87,7 @@ defineProps<{
   ready: boolean
   comparing: boolean
   cuttingOut?: boolean
-  hasAutoCutout?: boolean
+  hasAutoFrame?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -107,7 +97,6 @@ const emit = defineEmits<{
   cancel: []
   confirm: []
   'auto-cutout': []
-  'undo-auto-cutout': []
   'compare-start': []
   'compare-stop': []
 }>()

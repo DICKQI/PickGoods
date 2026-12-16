@@ -17,7 +17,40 @@ export interface CutoutGeometry {
   radiusY?: number
   rotation?: number
   polygon?: Array<[number, number]>
+  bounds?: FrameBox
 }
+
+export interface FrameBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface AutoFrameSuggestion {
+  kind: 'frame'
+  status: 'accepted' | 'review'
+  shape: CutoutShape
+  confidence: number
+  issues: CutoutIssue[]
+  box: FrameBox
+  aspectRatio: number
+  roundedRadiusPercent?: number
+  heartWidthPercent?: number
+  heartHeightPercent?: number
+  detector: 'model-geometry' | 'edge-circle'
+  modelVersion: string
+  elapsedMs: number
+}
+
+export interface AutoFrameEmptyOutcome {
+  kind: 'empty'
+  reason: 'no-subject' | 'too-small'
+  modelVersion: string
+  elapsedMs: number
+}
+
+export type AutoFrameOutcome = AutoFrameSuggestion | AutoFrameEmptyOutcome
 
 export interface CutoutMetrics {
   areaFraction: number
@@ -50,15 +83,6 @@ export interface CutoutEmptyOutcome {
 
 export type CutoutWorkerOutcome = CutoutOutcome | CutoutEmptyOutcome
 
-export interface CutoutPublicResult {
-  status: 'accepted' | 'review'
-  file: File
-  shape: CutoutShape
-  issues: CutoutIssue[]
-  modelVersion: string
-  elapsedMs: number
-}
-
 export interface CutoutModelManifest {
   version: string
   modelUrl: string
@@ -68,6 +92,7 @@ export interface CutoutModelManifest {
   inputSize: number
   wasmPath: string
   acceptThreshold: number
+  circleEdgeThreshold?: number
   mean: [number, number, number]
   std: [number, number, number]
 }

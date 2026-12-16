@@ -549,6 +549,7 @@ export const analyzeCutout = (
   inputSize: number,
   manifest: Pick<CutoutModelManifest, 'version' | 'acceptThreshold'>,
   elapsedMs = 0,
+  includePixels = true,
 ): CutoutWorkerOutcome => {
   const size = inputSize
   if (rawProbability.length !== size * size || source.length !== width * height * 4) {
@@ -560,6 +561,20 @@ export const analyzeCutout = (
   if (area === 0 || areaFraction < 0.006) {
     return { kind: 'empty', reason: area === 0 ? 'no-subject' : 'too-small', modelVersion: manifest.version, elapsedMs }
   }
+  let minMaskX = size, maxMaskX = -1, minMaskY = size, maxMaskY = -1
+  for (let i = 0; i < components.mask.length; i++) {
+    if (!components.mask[i]) continue
+    const x = i % size
+    const y = (i / size) | 0
+    if (x < minMaskX) minMaskX = x
+    if (x > maxMaskX) maxMaskX = x
+    if (y < minMaskY) minMaskY = y
+    if (y > maxMaskY) maxMaskY = y
+  }
+  const componentBounds = {
+    x: minMaskX / size, y: minMaskY / size,
+    width: (maxMaskX - minMaskX + 1) / size, height: (maxMaskY - minMaskY + 1) / size,
+  }
   const probability = new Float32Array(size * size)
   for (let i = 0; i < probability.length; i++) probability[i] = components.mask[i] ? Math.max(rawProbability[i] ?? 0, 0.999) : 0
   // Keep soft boundary values from the model. Filled holes/deep interior remain 1.
@@ -569,25 +584,26 @@ export const analyzeCutout = (
   const ellipse = fitEllipse(components.mask, size, width, height)
   const ellipseIou = ellipse ? ellipseIntersection(components.mask, size, width, height, ellipse) : 0
   const rectangle = ellipseIou >= 0.985 ? null : findMinimumAreaRectangle(components.mask, size, width, height)
-  let geometry: CutoutGeometry = { kind: 'guided', fitIou: null }
-  let alpha: Float32Array
+  let geometry: CutoutGeometry = { kind: 'guided', fitIou: null, bounds: componentBounds }
+  let alpha: Float32Array | null = null
   let shape: CutoutShape = 'freeform'
   if (ellipse && ellipseIou >= 0.985) {
     geometry = {
       kind: 'ellipse', fitIou: ellipseIou, centerX: ellipse.centerX, centerY: ellipse.centerY,
       radiusX: ellipse.rx, radiusY: ellipse.ry, rotation: ellipse.rotation,
+      bounds: componentBounds,
     }
     const axisRatio = Math.min(ellipse.rx, ellipse.ry) / Math.max(ellipse.rx, ellipse.ry)
-    shape = axisRatio >= 0.94 ? 'circle' : 'ellipse'
-    alpha = ellipseAlpha(width, height, ellipse)
+    shape = axisRatio >= 0.985 ? 'circle' : 'ellipse'
+    if (includePixels) alpha = ellipseAlpha(width, height, ellipse)
   } else if (rectangle && rectangle.fitIou >= 0.988 && rectangle.cornerSupport >= 1) {
-    geometry = { kind: 'rectangle', fitIou: rectangle.fitIou, polygon: rectangle.polygon }
+    geometry = { kind: 'rectangle', fitIou: rectangle.fitIou, polygon: rectangle.polygon, bounds: componentBounds }
     shape = 'rectangle'
-    alpha = polygonAlpha(width, height, rectangle.polygon)
+    if (includePixels) alpha = polygonAlpha(width, height, rectangle.polygon)
   } else {
-    alpha = guidedFullResolutionAlpha(probability, size, source, width, height)
+    if (includePixels) alpha = guidedFullResolutionAlpha(probability, size, source, width, height)
     if (rectangle && rectangle.fitIou >= 0.96) shape = 'rectangle'
-    else if (ellipse && ellipseIou >= 0.94) shape = Math.min(ellipse.rx, ellipse.ry) / Math.max(ellipse.rx, ellipse.ry) >= 0.94 ? 'circle' : 'ellipse'
+    else if (ellipse && ellipseIou >= 0.94) shape = Math.min(ellipse.rx, ellipse.ry) / Math.max(ellipse.rx, ellipse.ry) >= 0.985 ? 'circle' : 'ellipse'
     else shape = looksLikeHeart(components.mask, size) ? 'heart' : 'freeform'
   }
   const certainty = maskCertainty(probability, components.mask, size)
@@ -609,7 +625,7 @@ export const analyzeCutout = (
   if (components.secondRatio > 0.16) confidence *= 0.68
   if (clippedRisk) confidence *= 0.82
   confidence = clamp01(confidence)
-  const rgba = applyAlphaAndCleanEdges(source, alpha, width, height)
+  const rgba = includePixels && alpha ? applyAlphaAndCleanEdges(source, alpha, width, height) : new Uint8ClampedArray(0)
   return {
     kind: 'ok', status: confidence >= manifest.acceptThreshold && issues.length === 0 ? 'accepted' : 'review',
     shape, confidence, issues, geometry, width, height, rgba, modelVersion: manifest.version, elapsedMs,

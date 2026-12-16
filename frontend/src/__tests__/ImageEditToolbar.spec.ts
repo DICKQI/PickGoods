@@ -77,11 +77,9 @@ describe('ImageEditToolbar', () => {
     expect(wrapper.findAll('button').find(button => button.text().includes('自动抠图'))!.attributes('disabled')).toBeDefined()
   })
 
-  it('已应用抠图时显示重新抠图和还原原图', async () => {
-    const wrapper = mountToolbar({ hasAutoCutout: true })
-    expect(wrapper.text()).toContain('重新抠图')
-    const restore = wrapper.findAll('button').find(button => button.text().includes('还原原图'))!
-    await restore.trigger('click')
-    expect(wrapper.emitted('undo-auto-cutout')).toHaveLength(1)
+  it('已自动圈选时显示重新圈选，不提供替换原图操作', async () => {
+    const wrapper = mountToolbar({ hasAutoFrame: true })
+    expect(wrapper.text()).toContain('重新圈选')
+    expect(wrapper.text()).not.toContain('还原原图')
   })
 })

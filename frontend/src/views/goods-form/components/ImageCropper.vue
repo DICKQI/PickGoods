@@ -44,14 +44,13 @@
           :ready="sourceReady"
           :comparing="comparingOriginal"
           :cutting-out="autoCutoutBusy"
-          :has-auto-cutout="hasAutoCutout"
+          :has-auto-frame="hasAutoFrame"
           @undo="handleUndo"
           @redo="handleRedo"
           @reset="handleReset"
           @cancel="handleCancel"
           @confirm="handleConfirm"
           @auto-cutout="runAutoCutout"
-          @undo-auto-cutout="undoAutoCutout"
           @compare-start="comparingOriginal = true"
           @compare-stop="comparingOriginal = false"
         />
@@ -100,7 +99,7 @@
             />
             <img
               v-if="comparingOriginal"
-              :src="originalSourceUrl"
+              :src="sourceUrl"
               class="original-image"
               alt="编辑前原图"
             />
@@ -125,7 +124,7 @@
               <strong>{{ autoCutoutTitle }}</strong>
               <span>{{ autoCutoutDetail }}</span>
             </div>
-            <el-button v-if="autoCutoutBusy" text @click="cancelAutoCutout">取消</el-button>
+            <el-button v-if="autoCutoutCanCancel" text @click="cancelAutoCutout">取消</el-button>
             <el-button v-else-if="autoCutoutError" text @click="runAutoCutout">重试</el-button>
           </div>
           <div v-if="!sourceReady && !sourceError" class="canvas-loading">
@@ -235,6 +234,7 @@ import {
   applyCropperStateFromSnapshot,
   exportCropperFile,
   fitCropper,
+  getCropperInstance,
   getCropperNumericState,
   moveCropper,
   registerCropperInstance,
@@ -261,7 +261,8 @@ import { useCropperRightDrag } from '@/views/goods-form/composables/useCropperRi
 import { useLivePreview } from '@/views/goods-form/composables/useLivePreview'
 import { useResponsiveDevice } from '@/composables/useResponsiveDevice'
 import { AutoCutoutEngine, CutoutError, type CutoutStage } from '@/views/goods-form/cutout/autoCutoutClient'
-import type { CutoutIssue, CutoutPublicResult } from '@/views/goods-form/cutout/types'
+import { getAutoFrameEditorPreset } from '@/views/goods-form/cutout/frameEditorPreset'
+import type { AutoFrameSuggestion, CutoutIssue } from '@/views/goods-form/cutout/types'
 import {
   POLYGON_VALUE,
   type ImageEditorTool,
@@ -299,14 +300,15 @@ const { isMobile, viewportWidth } = useResponsiveDevice()
 const isMobileEditor = computed(() => isMobile.value || viewportWidth.value <= 768)
 const pictureCropperRef = ref<any>(null)
 const internalImageUrl = ref('')
-const autoCutoutUrl = ref('')
-const autoCutoutResult = ref<CutoutPublicResult | null>(null)
+const autoCutoutResult = ref<AutoFrameSuggestion | null>(null)
 const autoCutoutStage = ref<CutoutStage | null>(null)
 const autoCutoutError = ref('')
 const sourceVersion = ref(0)
-const originalHasTransparency = ref(false)
 let autoCutoutEngine: AutoCutoutEngine | null = null
 let autoCutoutRunId = 0
+const pendingAutoFrame = ref<AutoFrameSuggestion | null>(null)
+const pendingAutoFramePixels = ref<{ x: number; y: number; width: number; height: number } | null>(null)
+const pendingResizeCropData = ref<{ x: number; y: number; width: number; height: number } | null>(null)
 const sourceReady = ref(false)
 const cropperReady = ref(false)
 const transparencyChecked = ref(false)
@@ -345,45 +347,49 @@ const roundedRectPreviewPx = ref(0)
 const heartClipId = `image-editor-heart-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 const polygonClipId = `image-editor-polygon-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
-const originalSourceUrl = computed(() => props.imageUrl || internalImageUrl.value)
-const sourceUrl = computed(() => autoCutoutUrl.value || originalSourceUrl.value)
-const hasAutoCutout = computed(() => Boolean(autoCutoutUrl.value))
+const sourceUrl = computed(() => props.imageUrl || internalImageUrl.value)
+const hasAutoFrame = computed(() => Boolean(autoCutoutResult.value || pendingAutoFrame.value))
 const autoCutoutBusy = computed(() => autoCutoutStage.value !== null)
+const autoCutoutCanCancel = computed(() => autoCutoutBusy.value && autoCutoutStage.value !== 'finishing')
 
 const autoCutoutStageText: Record<CutoutStage, string> = {
   decoding: '正在读取图片和方向信息',
   'loading-model': '首次使用正在加载本地模型，之后可直接复用',
   analyzing: '正在识别主体和细节边缘',
-  finishing: '正在生成透明 PNG',
+  finishing: '正在应用选择框',
 }
 
 const cutoutIssueText: Record<CutoutIssue, string> = {
   'multiple-subjects': '画面里还有其他明显主体',
   'small-subject': '主体在画面中占比很小',
-  'subject-fills-frame': '主体贴满了画面，难以确认完整轮廓',
-  'clipped-subject': '主体可能被画面边缘截断',
-  'weak-edges': '边缘证据不够清楚',
-  'experimental-heart': '心形真实样本仍有限，自动结果先作为实验性候选',
+  'subject-fills-frame': '主体几乎占满画面，圈选边界可能贴近图片边缘',
+  'clipped-subject': '圈选范围贴到了画面边缘',
+  'weak-edges': '边缘不够清楚，框选可能略有偏差',
+  'experimental-heart': '心形真实样本仍有限，先给出实验性选择框',
+}
+
+const frameShapeLabel: Record<AutoFrameSuggestion['shape'], string> = {
+  circle: '圆形', ellipse: '椭圆', rectangle: '矩形/方形', heart: '心形', freeform: '自由',
 }
 
 const autoCutoutTitle = computed(() => {
-  if (autoCutoutBusy.value) return '正在自动抠图'
-  if (autoCutoutError.value) return '自动抠图未完成'
-  if (autoCutoutResult.value?.status === 'review') return '建议复核抠图轮廓'
-  return '自动抠图已完成'
+  if (autoCutoutBusy.value) return '正在自动圈选'
+  if (autoCutoutError.value) return '自动圈选未完成'
+  if (autoCutoutResult.value?.status === 'review') return '建议复核圈选边框'
+  return '已自动圈选到主体边缘'
 })
 
 const autoCutoutDetail = computed(() => {
   if (autoCutoutStage.value) return autoCutoutStageText[autoCutoutStage.value]
-  if (autoCutoutError.value) return `${autoCutoutError.value}。原图未改动，可重试。`
+  if (autoCutoutError.value) return `${autoCutoutError.value}。原图和当前选择框均未改动，可重试。`
   const result = autoCutoutResult.value
   if (!result) return ''
   if (result.status === 'review') {
     const reasons = result.issues.map((issue) => cutoutIssueText[issue]).filter(Boolean)
     const reason = reasons.length ? reasons.join('；') : '模型对主体或边缘不够确定'
-    return `${reason}。透明轮廓已显示在画布中，请重点检查后再继续调整。`
+    return `${reason}。已切换到${frameShapeLabel[result.shape]}候选框，请检查贴合程度后拖动手柄微调。`
   }
-  return '透明轮廓已显示在画布中，可继续裁剪、旋转、调整色彩或使用外形工具精修。'
+  return `已切换到${frameShapeLabel[result.shape]}选择框，拖动边框或手柄可继续微调；也可用“撤回”返回之前的选择。`
 })
 const showRoundedControls = computed(() => (
   selectedAspectRatio.value === 'free' || selectedAspectRatio.value === '1:1'
@@ -480,6 +486,10 @@ const cropperOptions = computed(() => {
     minCropBoxHeight: 16,
     autoCropArea: 0.78,
     viewMode: 1,
+    // CropperJS 1.6 scales its cached canvas/crop-box on window resize and can
+    // collapse an aspect-locked selection. We remount with the natural-pixel
+    // crop rectangle instead; see scheduleResizeFrameRestore().
+    responsive: false,
     dragMode: 'crop',
     cropBoxMovable: true,
     cropBoxResizable: true,
@@ -499,6 +509,12 @@ const cropperOptions = computed(() => {
       scheduleLivePreviewRefresh()
     },
     zoomend: handleCommittedChange,
+  }
+
+  if (pendingAutoFramePixels.value) {
+    options.data = { ...pendingAutoFramePixels.value }
+  } else if (pendingResizeCropData.value) {
+    options.data = { ...pendingResizeCropData.value }
   }
 
   if (
@@ -546,6 +562,14 @@ const { livePreviewUrl, livePreviewLoading } = livePreview
 const livePreviewError = ref('')
 let livePreviewSeq = 0
 let sourceLoadingTimer: number | undefined
+let resizeRestoreTimer: number | undefined
+
+const clearResizeRestoreTimer = () => {
+  if (resizeRestoreTimer !== undefined) {
+    window.clearTimeout(resizeRestoreTimer)
+    resizeRestoreTimer = undefined
+  }
+}
 
 const updateRoundedRectPreviewRadius = () => {
   if (!showRoundedControls.value || !enableRoundedRect.value) {
@@ -568,20 +592,16 @@ const releaseInternalImageUrl = () => {
   internalImageUrl.value = ''
 }
 
-const releaseAutoCutoutUrl = () => {
-  if (autoCutoutUrl.value.startsWith('blob:')) {
-    URL.revokeObjectURL(autoCutoutUrl.value)
-  }
-  autoCutoutUrl.value = ''
-}
-
 const resetAutoCutoutState = () => {
   autoCutoutRunId += 1
+  clearResizeRestoreTimer()
   autoCutoutEngine?.cancel()
   autoCutoutStage.value = null
   autoCutoutError.value = ''
   autoCutoutResult.value = null
-  releaseAutoCutoutUrl()
+  pendingAutoFrame.value = null
+  pendingAutoFramePixels.value = null
+  pendingResizeCropData.value = null
 }
 
 const resolveSourceUrl = () => {
@@ -600,8 +620,7 @@ const resolveSourceUrl = () => {
 }
 
 const refreshTransparencyState = async () => {
-  originalHasTransparency.value = await detectImageTransparency(props.imageFile)
-  sourceHasTransparency.value = originalHasTransparency.value
+  sourceHasTransparency.value = await detectImageTransparency(props.imageFile)
 }
 
 const scheduleLivePreviewRefresh = (delay = 220) => {
@@ -674,11 +693,21 @@ const startSourceLoadingTimer = () => {
 const handleCropperReadyInternal = () => {
   clearSourceLoadingTimer()
   registerCropperInstance(pictureCropperRef.value)
+  const hadPendingAutoFrame = Boolean(pendingAutoFrame.value)
+  const hadPendingResizeCrop = Boolean(pendingResizeCropData.value)
   const restoredPendingSnapshot = handleCropperReady()
   if (Math.abs(filterState.value.rotation ?? 0) > 1e-8) {
     rotateCropperTo(pictureCropperRef.value, filterState.value.rotation ?? 0)
   }
-  if (!restoredPendingSnapshot) {
+  if (hadPendingResizeCrop) {
+    pendingResizeCropData.value = null
+  }
+  if (hadPendingAutoFrame && !restoredPendingSnapshot) {
+    pendingAutoFrame.value = null
+    pendingAutoFramePixels.value = null
+    autoCutoutStage.value = null
+  }
+  if (!restoredPendingSnapshot && !hadPendingResizeCrop) {
     commitCropHistorySnapshot()
   }
   cropperReady.value = true
@@ -726,75 +755,112 @@ const restoreEditingDefaults = () => {
   activeHslColor.value = 'red'
 }
 
+// A sizes-only remount keeps the selected natural-pixel region when the modal
+// or the browser window changes width. Keep the same shape, filters and tools.
+const restoreFrameAfterResize = () => {
+  resizeRestoreTimer = undefined
+  if (
+    !dialogVisible.value
+    || !cropperReady.value
+    || !sourceReady.value
+    || autoCutoutBusy.value
+    || confirming.value
+  ) return
+  const instance = getCropperInstance(pictureCropperRef.value)
+  if (instance?.ready !== true) return
+  const data = getCurrentCropperNumericState('getData')
+  if (!data || !(Number(data.width) > 1) || !(Number(data.height) > 1)) return
+  livePreview.cancelRefresh()
+  pendingResizeCropData.value = {
+    x: Number(data.x), y: Number(data.y), width: Number(data.width), height: Number(data.height),
+  }
+  cropperReady.value = false
+  sourceReady.value = false
+  sourceVersion.value += 1
+}
+
+const scheduleResizeFrameRestore = () => {
+  if (
+    !dialogVisible.value
+    || !cropperReady.value
+    || !sourceReady.value
+    || autoCutoutBusy.value
+    || confirming.value
+  ) return
+  clearResizeRestoreTimer()
+  resizeRestoreTimer = window.setTimeout(restoreFrameAfterResize, 160)
+}
+
 const runAutoCutout = async () => {
   if (!cropperReady.value || autoCutoutBusy.value || confirming.value) return
   if (isCropEditDirty.value) {
     try {
       await ElMessageBox.confirm(
-        '自动抠图会从原始图片重新识别主体，并重置当前裁剪、旋转和色彩调整。继续吗？',
-        '重新生成抠图轮廓',
-        { confirmButtonText: '继续自动抠图', cancelButtonText: '继续当前编辑', type: 'warning' },
+        '自动圈选会重新识别谷子边缘，并重置当前裁剪、旋转和色彩调整。继续吗？',
+        '重新自动圈选',
+        { confirmButtonText: '继续自动圈选', cancelButtonText: '继续当前编辑', type: 'warning' },
       )
     } catch {
       return
     }
   }
   const runId = ++autoCutoutRunId
+  clearResizeRestoreTimer()
   autoCutoutError.value = ''
   autoCutoutResult.value = null
+  pendingAutoFrame.value = null
+  pendingAutoFramePixels.value = null
   autoCutoutStage.value = 'decoding'
   comparingOriginal.value = false
   if (!autoCutoutEngine) autoCutoutEngine = new AutoCutoutEngine(import.meta.env.BASE_URL || '/')
   try {
-    const result = await autoCutoutEngine.run(props.imageFile, props.maxOutputSize, (stage) => {
+    const suggestion = await autoCutoutEngine.run(props.imageFile, props.maxOutputSize, (stage) => {
       if (runId === autoCutoutRunId) autoCutoutStage.value = stage
     })
-    if (runId !== autoCutoutRunId || !result) return
-    autoCutoutStage.value = null
+    if (runId !== autoCutoutRunId || !suggestion) return
     livePreview.cancelRefresh()
-    releaseAutoCutoutUrl()
-    autoCutoutUrl.value = URL.createObjectURL(result.file)
-    autoCutoutResult.value = result
+    const currentImage = getCropperInstance(pictureCropperRef.value)?.getImageData?.()
+    const naturalWidth = Number(currentImage?.naturalWidth || currentImage?.width || 0)
+    const naturalHeight = Number(currentImage?.naturalHeight || currentImage?.height || 0)
+    if (!(naturalWidth > 0) || !(naturalHeight > 0)) throw new Error('无法读取图片尺寸，请重试')
     restoreEditingDefaults()
+    const preset = getAutoFrameEditorPreset(suggestion)
+    selectedAspectRatio.value = preset.aspectRatio
+    enableRoundedRect.value = preset.enableRoundedRect
+    roundedRadius.value = preset.roundedRadius
+    heartWidthPercent.value = preset.heartWidthPercent
+    heartHeightPercent.value = preset.heartHeightPercent
+    autoCutoutResult.value = suggestion
+    pendingAutoFrame.value = suggestion
+    pendingAutoFramePixels.value = {
+      x: suggestion.box.x * naturalWidth, y: suggestion.box.y * naturalHeight,
+      width: suggestion.box.width * naturalWidth, height: suggestion.box.height * naturalHeight,
+    }
+    autoCutoutStage.value = 'finishing'
     sourceReady.value = false
     cropperReady.value = false
     transparencyChecked.value = true
-    sourceHasTransparency.value = true
-    resetCropHistorySession()
     sourceVersion.value += 1
     activeTool.value = 'crop'
     await nextTick()
   } catch (error: any) {
     if (runId !== autoCutoutRunId) return
     autoCutoutStage.value = null
-    if (error instanceof CutoutError && error.message === '已取消自动抠图') return
-    autoCutoutError.value = error?.message || '自动抠图失败，请重试'
+    if (error instanceof CutoutError && error.message === '已取消自动圈选') return
+    autoCutoutError.value = error?.message || '自动圈选失败，请重试'
   }
 }
 
 const cancelAutoCutout = () => {
-  if (!autoCutoutBusy.value) return
+  if (!autoCutoutCanCancel.value) return
   autoCutoutRunId += 1
   autoCutoutEngine?.cancel()
   autoCutoutStage.value = null
   autoCutoutError.value = ''
-  ElMessage.info('已取消自动抠图，原图未改动')
-}
-
-const undoAutoCutout = async () => {
-  if (!autoCutoutUrl.value || autoCutoutBusy.value) return
-  autoCutoutRunId += 1
-  autoCutoutError.value = ''
   autoCutoutResult.value = null
-  releaseAutoCutoutUrl()
-  restoreEditingDefaults()
-  sourceReady.value = false
-  cropperReady.value = false
-  sourceHasTransparency.value = originalHasTransparency.value
-  resetCropHistorySession()
-  sourceVersion.value += 1
-  activeTool.value = 'crop'
-  await nextTick()
+  pendingAutoFrame.value = null
+  pendingAutoFramePixels.value = null
+  ElMessage.info('已取消自动圈选，原图和当前选择框均未改动')
 }
 
 const updateAspectRatio = (value: string) => {
@@ -974,6 +1040,8 @@ const handleFit = () => {
 
 const handleUndo = async () => {
   if (!cropperReady.value) return
+  autoCutoutResult.value = null
+  autoCutoutError.value = ''
   await handleCropUndo()
   updateRoundedRectPreviewRadius()
   scheduleLivePreviewRefresh()
@@ -981,6 +1049,8 @@ const handleUndo = async () => {
 
 const handleRedo = async () => {
   if (!cropperReady.value) return
+  autoCutoutResult.value = null
+  autoCutoutError.value = ''
   await handleCropRedo()
   updateRoundedRectPreviewRadius()
   scheduleLivePreviewRefresh()
@@ -988,6 +1058,8 @@ const handleRedo = async () => {
 
 const handleReset = async () => {
   if (!cropperReady.value) return
+  autoCutoutResult.value = null
+  autoCutoutError.value = ''
   const ratioChanged = selectedAspectRatio.value !== 'free'
   sourceReady.value = false
   restoreEditingDefaults()
@@ -1097,10 +1169,12 @@ watch(dialogVisible, (visible) => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('resize', scheduleResizeFrameRestore)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('resize', scheduleResizeFrameRestore)
   cleanupEditor()
   releaseInternalImageUrl()
 })

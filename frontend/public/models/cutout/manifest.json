@@ -7,6 +7,7 @@
   "inputSize": 768,
   "wasmPath": "cutout-ort/",
   "acceptThreshold": 0.86,
+  "circleEdgeThreshold": 0.075,
   "mean": [
     0.485,
     0.456,

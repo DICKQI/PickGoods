@@ -70,6 +70,11 @@ file is used; old model versions are not bundled.
 
 ## Locked-test runtime evaluation
 
+Note: since 2026-12-16 the browser feature returns a crop-frame suggestion via
+`frameDetection.ts` (model geometry plus edge-circle rescue), not an RGBA file.
+The alpha evaluator below is kept as evidence for the segmentation model and
+is not the live UI contract.
+
 ```powershell
 python ml/scripts/prepare_eval.py --onnx ml/runs/export/badge-cutout-v2.onnx --input-size 768
 node ml/scripts/evaluate_runtime.mjs

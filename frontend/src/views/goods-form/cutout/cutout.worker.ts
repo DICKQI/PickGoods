@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm'
-import { analyzeCutout } from './postprocess'
+import { detectBadgeFrame } from './frameDetection'
 import type { CutoutModelManifest } from './types'
 
 interface RunRequest {
@@ -55,6 +55,19 @@ const resizeToModel = async (bitmap: ImageBitmap, size: number) => {
   return context.getImageData(0, 0, size, size).data
 }
 
+const resizePreservingAspect = async (bitmap: ImageBitmap, maxSide: number) => {
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const width = Math.max(1, Math.round(bitmap.width * scale))
+  const height = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = new OffscreenCanvas(width, height)
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('当前设备无法读取图片像素')
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(bitmap, 0, 0, width, height)
+  return { pixels: context.getImageData(0, 0, width, height).data, width, height }
+}
+
 const run = async (request: RunRequest) => {
   const started = performance.now()
   const { bitmap, id, maxSide, baseUrl } = request
@@ -78,22 +91,9 @@ const run = async (request: RunRequest) => {
     const raw = new Float32Array(plane)
     for (let i = 0; i < plane; i++) raw[i] = Number(output.data[i] ?? 0)
 
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
-    const width = Math.max(1, Math.round(bitmap.width * scale))
-    const height = Math.max(1, Math.round(bitmap.height * scale))
-    const canvas = new OffscreenCanvas(width, height)
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) throw new Error('当前设备无法生成透明图片')
-    context.imageSmoothingEnabled = true
-    context.imageSmoothingQuality = 'high'
-    context.drawImage(bitmap, 0, 0, width, height)
-    const source = context.getImageData(0, 0, width, height).data
-    const outcome = analyzeCutout(source, width, height, raw, n, manifest, Math.round(performance.now() - started))
-    if (outcome.kind === 'ok') {
-      post({ type: 'result', id, outcome }, [outcome.rgba.buffer])
-    } else {
-      post({ type: 'result', id, outcome })
-    }
+    const source = await resizePreservingAspect(bitmap, Math.min(maxSide, 768))
+    const outcome = detectBadgeFrame(source.pixels, source.width, source.height, raw, n, manifest, Math.round(performance.now() - started))
+    post({ type: 'result', id, outcome })
   } catch (error) {
     post({ type: 'error', id, message: error instanceof Error ? error.message : '自动抠图失败' })
   } finally {
