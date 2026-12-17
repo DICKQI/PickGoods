@@ -75,3 +75,9 @@
 
 - 150 实际通过 `http://192.168.3.150/` 提供页面；该非安全上下文中 `isSecureContext === false`、`crypto.subtle === undefined`，而旧 Worker 在下载 ONNX 后直接调用 `crypto.subtle.digest`，因此在模型开始创建会话前报 `Cannot read properties of undefined (reading 'digest')`。这是浏览器安全上下文限制，不是模型文件、WASM 或 150 服务故障；本地验收的 localhost 属于安全上下文，故没有提前暴露。
 - 新增 `cutout/sha256.ts`：安全上下文继续用原生 Web Crypto，普通 HTTP 则在同一 Worker 内用等价的纯 JavaScript SHA-256 校验 manifest 指定的 ONNX 哈希，不放宽完整性检查。`cutoutSha256.spec.ts` 覆盖空串、分块边界、大输入、Web Crypto 对照，以及无 `crypto.subtle` 时对实际 v3 ONNX 校验得到 pinned SHA-256；Node 测试环境完成 12.87 MB 回退校验约 0.30 秒（不代表各客户端耗时）。修复后用真实 Edge 通过本机局域网地址 `http://172.17.2.132:5175`（实测 `isSecureContext=false`、`crypto.subtle=undefined`）挂载实际组件并加载 v3 完成验收：点击后约 3.7 秒完成首次校验、模型初始化和推理，自动选择自定义椭圆并显示成功，未再报 digest 错误；截图保存在忽略目录 `review/ellipse_20261216/final_oval_v3_http_20261217.png`。修复后全量单测 154 个文件、1380 个测试通过，生产构建通过。本机 HTTP 验收不等同于 150 已更新：需重新构建静态前端并再次部署，替换 150 的静态文件与入口页；后端与模型不变。
+
+## 150 上线后修复：Nginx MIME 导致 WASM 加载失败（2026-12-17）
+
+- 完成前一项修复并重新部署后，150 的实际浏览器又报 `Failed to fetch dynamically imported module: http://192.168.3.150/cutout-ort/ort-wasm-simd-threaded.mjs`。只读请求确认文件存在且为 200，但 Nginx 因默认 `mime.types` 没有 `mjs/wasm` 映射，把 JS 模块和 WASM 都返回为 `application/octet-stream`；浏览器不允许把该类型当 ES 模块执行。
+- 这是 150 的 Nginx 静态资源类型问题，不是部署包缺文件。已先备份 `/etc/nginx/conf.d/shigu.conf`（备份在150的 `/root/shigu.conf.before-mjs-fix.20261217T020841Z.bak`），在该站点内新增仅匹配 `.mjs`/`.wasm` 的 location：分别设 `default_type text/javascript`、`application/wasm`，`try_files $uri =404`，避免缺失资源回退成 HTML；`nginx -t` 通过后已 reload。映射规则同步写入 `frontend/docs/DEPLOYMENT.md`。
+- 修复后实测：MJS 返回 `text/javascript`、WASM 返回 `application/wasm`、ONNX 仍可下载，缺失的 MJS 返回404；真实 Edge 在 `http://192.168.3.150`（非安全上下文）成功动态导入 ORT 模块。模型、静态产物和后端均未因本项修改。曾失败并缓存错误 MIME 的浏览器需强刷（Ctrl+F5）后再点“自动抠图”。

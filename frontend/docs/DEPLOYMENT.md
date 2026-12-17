@@ -100,6 +100,24 @@ VITE_API_BASE_URL=http://app.example.com pnpm build
 
 如果使用 HTTPS，请把地址改为 `https://app.example.com`。
 
+### ONNX Runtime 的 MJS / WASM MIME（自动抠图必需）
+
+Ubuntu 默认的 Nginx `mime.types` 通常只有 `js`，没有 `mjs` 和 `wasm`。模型文件能以 `application/octet-stream` 下载，但普通 HTTP 下浏览器会拒绝动态导入 `ort-wasm-simd-threaded.mjs`（`Failed to fetch dynamically imported module`）。站点配置需为这两个扩展名设置正确类型，并保留缺失资源 404、不要回退到 `index.html`：
+
+```nginx
+location ~* \.mjs$ {
+    default_type text/javascript;
+    try_files $uri =404;
+}
+location ~* \.wasm$ {
+    default_type application/wasm;
+    try_files $uri =404;
+}
+```
+
+修改后先 `nginx -t` 再 reload。验证 `ort-wasm-simd-threaded.mjs` 返回 `text/javascript`、`ort-wasm-simd-threaded.wasm` 返回 `application/wasm`，两者都为 200；此前把错误 MIME 缓存下来的浏览器需要强刷一次。
+
+
 ## SFTP 部署脚本
 
 项目提供 `deploy.cjs`：
