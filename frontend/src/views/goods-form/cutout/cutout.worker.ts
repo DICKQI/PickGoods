@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm'
 import { detectBadgeFrame } from './frameDetection'
+import { sha256HexAsync } from './sha256'
 import type { CutoutModelManifest } from './types'
 
 interface RunRequest {
@@ -14,11 +15,6 @@ type WorkerRequest = RunRequest
 let sessionPromise: Promise<{ session: ort.InferenceSession; manifest: CutoutModelManifest }> | null = null
 
 const post = (message: unknown, transfer?: Transferable[]) => self.postMessage(message, transfer ?? [])
-const sha256 = async (buffer: ArrayBuffer) => {
-  const digest = await crypto.subtle.digest('SHA-256', buffer)
-  return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
-}
-
 const loadSession = (id: number, baseUrl: string) => {
   if (sessionPromise) return sessionPromise
   sessionPromise = (async () => {
@@ -32,7 +28,7 @@ const loadSession = (id: number, baseUrl: string) => {
     const response = await fetch(modelUrl)
     if (!response.ok) throw new Error('抠图模型文件加载失败')
     const bytes = await response.arrayBuffer()
-    if (manifest.sha256 && await sha256(bytes) !== manifest.sha256) throw new Error('抠图模型校验失败，请重试')
+    if (manifest.sha256 && await sha256HexAsync(bytes) !== manifest.sha256) throw new Error('抠图模型校验失败，请重试')
     ort.env.wasm.wasmPaths = new URL(manifest.wasmPath.replace(/^\//, ''), base).href.replace(/\/?$/, '/')
     ort.env.wasm.numThreads = 1
     ort.env.wasm.simd = true
