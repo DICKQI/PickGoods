@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm'
 import { detectBadgeFrame } from './frameDetection'
+import { getOrtWasmAssetPaths } from './ortAssets'
 import { sha256HexAsync } from './sha256'
 import type { CutoutModelManifest } from './types'
 
@@ -29,7 +30,7 @@ const loadSession = (id: number, baseUrl: string) => {
     if (!response.ok) throw new Error('抠图模型文件加载失败')
     const bytes = await response.arrayBuffer()
     if (manifest.sha256 && await sha256HexAsync(bytes) !== manifest.sha256) throw new Error('抠图模型校验失败，请重试')
-    ort.env.wasm.wasmPaths = new URL(manifest.wasmPath.replace(/^\//, ''), base).href.replace(/\/?$/, '/')
+    ort.env.wasm.wasmPaths = getOrtWasmAssetPaths(manifest, base)
     ort.env.wasm.numThreads = 1
     ort.env.wasm.simd = true
     ort.env.logLevel = 'error'

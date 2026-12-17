@@ -117,6 +117,8 @@ location ~* \.wasm$ {
 
 修改后先 `nginx -t` 再 reload。验证 `ort-wasm-simd-threaded.mjs` 返回 `text/javascript`、`ort-wasm-simd-threaded.wasm` 返回 `application/wasm`，两者都为 200；此前把错误 MIME 缓存下来的浏览器需要强刷一次。
 
+此外，自动抠图 Worker 会按模型版本给两个运行时 URL 加 `?v=` 查询参数（例如 `...mjs?v=badge-cutout-v3`），避免修复 MIME 后仍命中旧的无参数错误响应缓存。调整打包资源时保留这两个文件的实际路径；浏览器正常刷新加载新 Worker 后会请求带版本参数的新 URL。
+
 
 ## SFTP 部署脚本
 
