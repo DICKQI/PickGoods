@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { computed, defineComponent, type PropType } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LocationManagement from '@/views/LocationManagement.vue'
@@ -495,16 +497,51 @@ describe('LocationManagement mobile workbench', () => {
     expect(wrapper.get('[data-test="mobile-node-actions-trigger"]').text()).toContain('更多')
   })
 
-  it('renders compact mobile goods items instead of the warehouse goods card', async () => {
+  it('renders image-first mobile goods cards instead of the warehouse goods card', async () => {
     const wrapper = await mountView()
 
     const items = wrapper.findAll('[data-test="location-mobile-goods-item"]')
     expect(items).toHaveLength(2)
     expect(wrapper.findAll('.goods-card-stub')).toHaveLength(0)
+
     const firstItem = wrapper.get('[data-test="location-mobile-goods-item"]')
-    expect(firstItem.text()).toContain('Goods goods-1')
-    expect(firstItem.text()).toContain('草稿')
-    expect(firstItem.text()).toContain('Project Sekai')
+    expect(firstItem.find('.item-media').exists()).toBe(true)
+    expect(firstItem.get('.item-name').text()).toContain('Goods goods-1')
+    expect(firstItem.get('.item-meta').text()).toContain('Project Sekai')
+    expect(firstItem.get('.item-meta').text()).toContain('Tenma Tsukasa')
+    expect(firstItem.get('.item-status').text()).toContain('草稿')
+    expect(firstItem.get('.item-attr-tag').text()).toContain('官谷')
+    expect(firstItem.get('.item-category').text()).toContain('徽章')
+    expect(firstItem.find('[data-test="location-mobile-goods-select"]').exists()).toBe(true)
+  })
+
+  it('keeps the location metrics inline inside the selected card', async () => {
+    const wrapper = await mountView()
+
+    const header = wrapper.get('[data-test="mobile-selected-location"]')
+    expect(header.find('.mobile-metric-strip').exists()).toBe(true)
+    expect(header.text()).toContain('当前位置')
+    expect(header.text()).toContain('含子位置')
+    expect(header.text()).toContain('子位置')
+    expect(header.text()).toContain('容量')
+  })
+
+  it('uses a compact single-row toolbar and a two-column card grid on phones', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/views/LocationManagement.vue'), 'utf8')
+
+    expect(source).toMatch(/\.mobile-goods-toolbar\s*{[\s\S]*?flex-direction: row;/)
+    expect(source).toMatch(/\.mobile-guzi-grid\s*{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+    expect(source).toContain('.mobile-goods-skeleton')
+    expect(source).toContain('.mobile-goods-skeleton-media')
+    expect(source).toContain('@media (min-width: 560px)')
+
+    const mobileStart = source.indexOf('<section v-if="isMobile" class="mobile-location-shell">')
+    const mobileEnd = source.indexOf('<section v-else class="location-shell">')
+    const mobileBlock = source.slice(mobileStart, mobileEnd)
+    expect(mobileStart).toBeGreaterThan(-1)
+    expect(mobileEnd).toBeGreaterThan(mobileStart)
+    expect(mobileBlock).not.toContain('这里还没有备注')
+    expect(mobileBlock).not.toContain('<el-skeleton v-if="goodsLoading" :rows="6" animated />')
   })
 
   it('opens goods detail from compact mobile goods items', async () => {

@@ -11,7 +11,6 @@
               <el-tag v-if="selectedNode.is_favorite" type="warning" effect="plain">常用</el-tag>
             </div>
             <p v-if="selectedNode.description" class="mobile-selected-description">{{ selectedNode.description }}</p>
-            <p v-else class="mobile-selected-description muted">这里还没有备注~ 记下放了什么，以后就能轻松找到啦</p>
           </div>
 
           <div class="mobile-selected-actions">
@@ -32,6 +31,18 @@
             >
               更多
             </button>
+          </div>
+
+          <div class="mobile-metric-strip" aria-label="位置统计">
+            <span
+              v-for="metric in summaryMetrics"
+              :key="metric.label"
+              class="mobile-metric"
+              :class="metric.tone ? `mobile-metric--${metric.tone}` : undefined"
+            >
+              <span class="mobile-metric-label">{{ metric.label }}</span>
+              <strong class="mobile-metric-value">{{ metric.value }}</strong>
+            </span>
           </div>
         </section>
 
@@ -59,18 +70,6 @@
           </div>
         </section>
 
-        <section v-else class="mobile-metric-strip" aria-label="位置统计">
-          <div
-            v-for="metric in summaryMetrics"
-            :key="metric.label"
-            class="mobile-metric"
-            :class="metric.tone ? `mobile-metric--${metric.tone}` : undefined"
-          >
-            <span>{{ metric.label }}</span>
-            <strong>{{ metric.value }}</strong>
-          </div>
-        </section>
-
         <section class="mobile-goods-toolbar">
           <el-segmented v-model="goodsScope" :options="scopeOptions" @change="handleScopeChange" />
           <div class="mobile-toolbar-actions">
@@ -85,7 +84,7 @@
             <el-button
               data-test="mobile-add-goods"
               class="mobile-add-goods"
-              :icon="Box"
+              :aria-label="`添加谷子，待整理 ${unassignedPagination.count} 件`"
               @click="openUnassignedGoodsDialog"
             >
               添加
@@ -95,7 +94,13 @@
         </section>
 
         <section class="goods-section mobile-goods-section">
-          <el-skeleton v-if="goodsLoading" :rows="6" animated />
+          <div v-if="goodsLoading" class="guzi-grid mobile-guzi-grid" aria-hidden="true">
+            <div v-for="index in 4" :key="index" class="mobile-goods-skeleton">
+              <span class="mobile-goods-skeleton-media"></span>
+              <span class="mobile-goods-skeleton-line"></span>
+              <span class="mobile-goods-skeleton-line is-short"></span>
+            </div>
+          </div>
           <el-empty v-else-if="filteredGoodsList.length === 0" description="这里暂时没有符合条件的谷子" />
           <div v-else class="guzi-grid mobile-guzi-grid">
             <LocationMobileGoodsItem
@@ -2927,9 +2932,14 @@ h2 {
   gap: 10px;
 }
 
+/* 移动端由页面自己掌握边距：≤960px 时 .location-workbench 的 10px padding 会压缩卡片宽度。 */
+.location-workbench--mobile {
+  padding: 0;
+}
+
 .mobile-location-shell {
   min-height: calc(100vh - 64px);
-  padding: 8px 10px calc(28px + env(safe-area-inset-bottom));
+  padding: 8px 8px calc(24px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2946,14 +2956,15 @@ h2 {
 .mobile-location-picker-trigger,
 .mobile-add-goods,
 .mobile-filter-trigger {
-  min-height: 40px;
+  min-height: 32px;
   border-radius: 999px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 .mobile-location-picker-trigger {
-  min-width: 92px;
-  padding: 0 11px;
+  min-width: 0;
+  padding: 0 10px;
   border-color: rgba(212, 175, 55, 0.28);
   background: linear-gradient(135deg, #fffaf0 0%, #fff 100%);
   color: #6b4a05;
@@ -2963,9 +2974,9 @@ h2 {
 .mobile-selected-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 4px 8px;
   align-items: center;
-  padding: 9px 10px 9px 12px;
+  padding: 8px 10px 7px;
   border-radius: 16px;
   background:
     linear-gradient(135deg, rgba(255, 248, 230, 0.7), rgba(255, 255, 255, 0.96) 42%),
@@ -2978,9 +2989,9 @@ h2 {
 
 .mobile-selected-path {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 1px;
   color: var(--loc-muted);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2998,7 +3009,7 @@ h2 {
   min-width: 0;
   margin: 0;
   color: var(--loc-ink);
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1.16;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3006,10 +3017,10 @@ h2 {
 }
 
 .mobile-selected-description {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   color: #475569;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 11px;
+  line-height: 1.3;
   display: -webkit-box;
   overflow: hidden;
   -webkit-line-clamp: 1;
@@ -3027,9 +3038,10 @@ h2 {
 }
 
 .mobile-icon-button {
-  min-width: 50px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 32px;
   padding: 0 10px;
+  font-size: 13px;
   border: 1px solid rgba(212, 175, 55, 0.28);
   border-radius: 999px;
   background: rgba(255, 248, 230, 0.82);
@@ -3038,41 +3050,47 @@ h2 {
 }
 
 .mobile-metric-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  overflow: hidden;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mobile-metric-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .mobile-metric {
-  min-width: 0;
-  padding: 7px 8px;
-  border: 1px solid #eef2f7;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.94);
-}
-
-.mobile-metric span {
-  display: block;
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
   color: var(--loc-muted);
   font-size: 11px;
   font-weight: 700;
-  line-height: 1.2;
-}
-
-.mobile-metric strong {
-  display: block;
-  margin-top: 3px;
-  color: #0f172a;
-  font-size: 15px;
-  line-height: 1.15;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
-.mobile-metric--primary strong,
-.mobile-metric--capacity strong {
+.mobile-metric + .mobile-metric::before {
+  content: '·';
+  margin-right: 1px;
+  color: #cbd5e1;
+}
+
+.mobile-metric-value {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.2;
+}
+
+.mobile-metric--primary .mobile-metric-value,
+.mobile-metric--capacity .mobile-metric-value {
   color: #7a5b08;
 }
 
@@ -3133,10 +3151,11 @@ h2 {
 
 .mobile-goods-toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
   background:
     linear-gradient(180deg, rgba(255, 252, 244, 0.98) 0%, rgba(255, 255, 255, 0.96) 100%),
     #fff;
@@ -3146,8 +3165,10 @@ h2 {
 }
 
 .mobile-goods-toolbar :deep(.el-segmented) {
-  width: 100%;
-  min-height: 40px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 36px;
   padding: 3px;
   border-radius: 999px;
   background: #f8fafc;
@@ -3162,10 +3183,11 @@ h2 {
 }
 
 .mobile-goods-toolbar :deep(.el-segmented__item) {
-  min-height: 34px;
+  min-height: 30px;
+  padding: 0 8px;
   border-radius: 999px;
   color: #64748b;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   overflow: hidden;
 }
@@ -3189,16 +3211,18 @@ h2 {
 }
 
 .mobile-toolbar-actions {
-  display: grid;
-  grid-template-columns: 1fr 1.08fr;
-  gap: 8px;
+  display: flex;
+  flex: none;
+  gap: 6px;
 }
 
 .mobile-toolbar-actions :deep(.el-button) {
+  min-height: 36px;
   margin-left: 0;
-  padding: 0 12px;
+  padding: 0 8px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .mobile-filter-trigger {
@@ -3250,9 +3274,14 @@ h2 {
   margin-top: 0;
 }
 
+.mobile-goods-section .pagination-row {
+  margin-top: 10px;
+}
+
 .mobile-guzi-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
+  align-items: stretch;
 }
 
 .mobile-batch-target {
@@ -3557,6 +3586,94 @@ h2 {
 
   .unassigned-card-footer .el-button {
     width: 100%;
+  }
+}
+
+/* 移动端谷子卡片骨架：与真实卡片同尺寸，避免加载完成时布局跳动 */
+.mobile-goods-skeleton {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+}
+
+.mobile-goods-skeleton-media,
+.mobile-goods-skeleton-line {
+  display: block;
+  background: linear-gradient(100deg, #f1f5f9 20%, #ffffff 42%, #f1f5f9 64%);
+  background-size: 220% 100%;
+  animation: mobileGoodsSkeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.mobile-goods-skeleton-media {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.mobile-goods-skeleton-line {
+  width: calc(100% - 18px);
+  height: 9px;
+  margin: 8px 9px 0;
+  border-radius: 999px;
+}
+
+.mobile-goods-skeleton-line.is-short {
+  width: 56%;
+  margin-bottom: 9px;
+}
+
+@keyframes mobileGoodsSkeletonShimmer {
+  0% {
+    background-position: 120% 0;
+  }
+
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+/* 手机保持 2 列；更宽的移动端（平板 / 窄窗口）逐级增加列数。必须放在 ≤640px 的 .guzi-grid 覆盖之后。 */
+@media (min-width: 560px) {
+  .mobile-guzi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 840px) {
+  .mobile-guzi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .mobile-guzi-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* 360px 及更窄：保证分段控件 + 筛选 + 添加保持单行 */
+@media (max-width: 360px) {
+  .mobile-toolbar-actions :deep(.el-button) {
+    padding: 0 7px;
+    font-size: 12.5px;
+  }
+
+  .mobile-add-goods .add-goods-count {
+    display: none;
+  }
+
+  .mobile-goods-toolbar :deep(.el-segmented__item) {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-goods-skeleton-media,
+  .mobile-goods-skeleton-line {
+    animation: none;
   }
 }
 </style>
